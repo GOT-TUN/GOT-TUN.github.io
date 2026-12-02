@@ -318,43 +318,47 @@ async function synth(text) {
   if (!res.ok) throw new Error('読み上げに失敗（' + res.status + '）');
   return res.blob();
 }
+/* Playback uses ONE persistent <audio> element, unlocked inside the tap
+   gesture at session start. Do NOT route it through WebAudio: on iOS,
+   after a getUserMedia recording session, MediaElementSource routing can
+   come out silent even though the element itself plays fine (the official
+   GUI plays elements directly, which is proven on this phone). The sphere
+   reacts to a synthetic speech-like pulse while the element is playing. */
+let player = null;
+function ensurePlayer() {
+  if (!player) {
+    player = new Audio();
+    player.playsInline = true;
+  }
+  return player;
+}
+function unlockPlayer() {
+  const a = ensurePlayer();
+  // 0.1s of silence (WAV), played inside the user gesture to unlock iOS.
+  a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+  a.play().catch(() => {});
+}
 function playBlob(blob) {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
+    const audio = ensurePlayer();
     currentAudio = audio;
-    let levelTimer = null;
+    let levelTimer = setInterval(() => {
+      if (!audio.paused && !audio.ended) {
+        setLevel(0.3 + Math.random() * 0.45);
+      }
+    }, 130);
     const done = () => {
-      if (levelTimer) clearInterval(levelTimer);
+      clearInterval(levelTimer);
+      audio.onended = null;
+      audio.onerror = null;
       URL.revokeObjectURL(url);
       if (currentAudio === audio) currentAudio = null;
       resolve();
     };
     audio.onended = done;
     audio.onerror = done;
-    // Route through an analyser while the shared context is running so the
-    // sphere reacts to the reply's own voice. If the context is not running
-    // (iOS gesture rules), play the element directly instead of risking
-    // silence.
-    let routed = false;
-    try {
-      if (audioCtx && audioCtx.state === 'running') {
-        const srcNode = audioCtx.createMediaElementSource(audio);
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 512;
-        const buf = new Uint8Array(analyser.fftSize);
-        srcNode.connect(analyser);
-        analyser.connect(audioCtx.destination);
-        routed = true;
-        levelTimer = setInterval(() => {
-          analyser.getByteTimeDomainData(buf);
-          let sum = 0;
-          for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
-          setLevel(Math.sqrt(sum / buf.length));
-        }, 90);
-      }
-    } catch (e) { routed = false; }
-    if (!routed) { /* direct element playback */ }
+    audio.src = url;
     audio.play().catch(done);
   });
 }
@@ -452,6 +456,7 @@ orb.addEventListener('click', () => {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     void audioCtx.resume();
   } catch (e) { /* analysis stays best-effort */ }
+  unlockPlayer();
   startSession();
 });
 
