@@ -381,7 +381,7 @@ async function chat(messages) {
 }
 
 /* ── TTS (chunked, sequential with prefetch) ────────── */
-function splitChunks(text, max = 200) {
+function splitChunks(text, max = 100) {
   const clean = text
     .replace(/[#>*`_~\-]{1,}/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
