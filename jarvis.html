@@ -17,17 +17,18 @@
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html,body{margin:0; padding:0; background:var(--bg); color:var(--text);
     font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
-    min-height:100dvh;}
-  body{display:flex; flex-direction:column; align-items:center; padding:18px 16px 28px;}
+    height:100%; overscroll-behavior:none;}
+  body{display:flex; flex-direction:column; align-items:center; height:100dvh; overflow:hidden;
+    padding:calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));}
   header{width:100%; max-width:520px; display:flex; align-items:center; justify-content:space-between;}
   .title{font-size:20px; letter-spacing:.35em; font-weight:700; color:var(--accent2);}
   .title small{display:block; letter-spacing:.12em; font-size:10px; color:var(--dim); font-weight:400; margin-top:2px;}
   .gear{background:none; border:1px solid var(--line); color:var(--dim); border-radius:10px;
     width:38px; height:38px; font-size:17px; cursor:pointer;}
-  main{width:100%; max-width:520px; display:flex; flex-direction:column; align-items:center; flex:1;}
+  main{width:100%; max-width:520px; display:flex; flex-direction:column; align-items:center; flex:1; min-height:0;}
 
   /* ── Orb (constellation sphere, voice-reactive) ── */
-  .orb-wrap{position:relative; width:250px; height:250px; margin:26px 0 8px; cursor:pointer; flex:none;
+  .orb-wrap{position:relative; width:236px; height:236px; margin:12px 0 6px; cursor:pointer; flex:none;
     display:flex; align-items:center; justify-content:center;}
   #sphereCanvas{width:100%; height:100%; pointer-events:none;}
 
@@ -36,15 +37,19 @@
   .hint{font-size:12px; color:var(--dim); margin-top:6px; text-align:center;}
 
   /* ── Transcript ──────────────────────── */
-  #log{width:100%; margin-top:22px; display:flex; flex-direction:column; gap:10px;}
+  #log{width:100%; margin-top:18px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; flex:1; min-height:0; width:100%;}
   .msg{max-width:88%; padding:10px 13px; border-radius:14px; font-size:14px; line-height:1.55; white-space:pre-wrap; word-break:break-word;}
   .msg.user{align-self:flex-end; background:#10344d; border:1px solid #1d5a80;}
   .msg.assistant{align-self:flex-start; background:var(--panel); border:1px solid var(--line);}
   .msg .who{display:block; font-size:10px; letter-spacing:.18em; color:var(--dim); margin-bottom:3px;}
 
   /* ── Setup / text input ──────────────── */
-  #setup{width:100%; max-width:520px; background:var(--panel); border:1px solid var(--line);
-    border-radius:14px; padding:16px; margin-top:18px; display:none;}
+  #setup{position:fixed; left:50%; transform:translateX(-50%);
+    width:min(520px, calc(100% - 24px)); bottom:calc(12px + env(safe-area-inset-bottom));
+    max-height:84dvh; overflow-y:auto; z-index:50;
+    background:var(--panel); border:1px solid var(--line);
+    border-radius:14px; padding:16px; display:none;
+    box-shadow:0 12px 44px rgba(0,0,0,.6);}
   #setup.open{display:block;}
   #setup h2{font-size:14px; margin:0 0 10px; color:var(--accent2); letter-spacing:.08em;}
   #setup label{display:block; font-size:12px; color:var(--dim); margin:10px 0 4px;}
@@ -595,6 +600,11 @@ swatchEls.forEach((el) => el.addEventListener('click', () => {
 markSwatches();
 
 if (!cfg.key) openSetup('接続キーを設定してください');
+
+/* Standalone launches can restore a scrolled position and hide the header;
+   always start pinned to the top. */
+window.addEventListener('pageshow', () => window.scrollTo(0, 0));
+window.scrollTo(0, 0);
 </script>
 </body>
 </html>
