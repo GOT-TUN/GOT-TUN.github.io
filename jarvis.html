@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#05080e">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root{
+    --bg:#05080e; --panel:#0b111d; --line:#1c2a42; --text:#dbe7f5; --dim:#7d90a8;
+    --accent:#39c2ff; --accent2:#7df0ff; --error:#ff5d73; --ok:#3ddc97;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; background:var(--bg); color:var(--text);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+    min-height:100dvh;}
+  body{display:flex; flex-direction:column; align-items:center; padding:18px 16px 28px;}
+  header{width:100%; max-width:520px; display:flex; align-items:center; justify-content:space-between;}
+  .title{font-size:20px; letter-spacing:.35em; font-weight:700; color:var(--accent2);}
+  .title small{display:block; letter-spacing:.12em; font-size:10px; color:var(--dim); font-weight:400; margin-top:2px;}
+  .gear{background:none; border:1px solid var(--line); color:var(--dim); border-radius:10px;
+    width:38px; height:38px; font-size:17px; cursor:pointer;}
+  main{width:100%; max-width:520px; display:flex; flex-direction:column; align-items:center; flex:1;}
+
+  /* ── Orb ─────────────────────────────── */
+  .orb-wrap{position:relative; width:230px; height:230px; margin:34px 0 8px; cursor:pointer; flex:none;}
+  .ring{position:absolute; inset:0; border-radius:50%; border:1px solid rgba(57,194,255,.35);}
+  .ring.r2{inset:18px; border-color:rgba(57,194,255,.5);}
+  .ring.r3{inset:38px; border-color:rgba(125,240,255,.65);}
+  .core{position:absolute; inset:58px; border-radius:50%;
+    background:radial-gradient(circle at 50% 42%, #bdf1ff 0%, #4fc9ff 34%, #0d5f8f 68%, #07293f 100%);
+    box-shadow:0 0 42px rgba(57,194,255,.55), inset 0 0 26px rgba(255,255,255,.35);
+    transition:transform .18s ease;}
+  .orb-wrap.idle .ring{animation:spin 26s linear infinite;}
+  .orb-wrap.idle .ring.r2{animation-duration:17s; animation-direction:reverse;}
+  .orb-wrap.idle .core{animation:breathe 3.6s ease-in-out infinite;}
+  .orb-wrap.listening .ring{animation:ripple 1.6s ease-out infinite;}
+  .orb-wrap.listening .ring.r2{animation-delay:.35s;}
+  .orb-wrap.listening .ring.r3{animation-delay:.7s;}
+  .orb-wrap.thinking .ring{animation:spin 2.6s linear infinite;}
+  .orb-wrap.thinking .ring.r2{animation-duration:1.7s; animation-direction:reverse;}
+  .orb-wrap.thinking .core{animation:breathe 1.1s ease-in-out infinite;}
+  .orb-wrap.speaking .core{animation:talk .55s ease-in-out infinite;}
+  .orb-wrap.error .core{background:radial-gradient(circle at 50% 42%, #ffd7dd 0%, #ff8296 35%, #8f1f31 70%, #3d0a14 100%);
+    box-shadow:0 0 42px rgba(255,93,115,.5), inset 0 0 26px rgba(255,255,255,.3);}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  @keyframes breathe{0%,100%{transform:scale(1);}50%{transform:scale(1.05);}}
+  @keyframes ripple{0%{transform:scale(.82); opacity:.9;}100%{transform:scale(1.14); opacity:0;}}
+  @keyframes talk{0%,100%{transform:scale(1);}50%{transform:scale(1.09);}}
+
+  #status{font-size:15px; color:var(--text); min-height:22px; text-align:center; margin-top:10px;}
+  #substatus{font-size:12px; color:var(--dim); min-height:16px; text-align:center; margin-top:2px;}
+  .hint{font-size:12px; color:var(--dim); margin-top:6px; text-align:center;}
+
+  /* ── Transcript ──────────────────────── */
+  #log{width:100%; margin-top:22px; display:flex; flex-direction:column; gap:10px;}
+  .msg{max-width:88%; padding:10px 13px; border-radius:14px; font-size:14px; line-height:1.55; white-space:pre-wrap; word-break:break-word;}
+  .msg.user{align-self:flex-end; background:#10344d; border:1px solid #1d5a80;}
+  .msg.assistant{align-self:flex-start; background:var(--panel); border:1px solid var(--line);}
+  .msg .who{display:block; font-size:10px; letter-spacing:.18em; color:var(--dim); margin-bottom:3px;}
+
+  /* ── Setup / text input ──────────────── */
+  #setup{width:100%; max-width:520px; background:var(--panel); border:1px solid var(--line);
+    border-radius:14px; padding:16px; margin-top:18px; display:none;}
+  #setup.open{display:block;}
+  #setup h2{font-size:14px; margin:0 0 10px; color:var(--accent2); letter-spacing:.08em;}
+  #setup label{display:block; font-size:12px; color:var(--dim); margin:10px 0 4px;}
+  #setup input{width:100%; background:#060b14; border:1px solid var(--line); color:var(--text);
+    border-radius:9px; padding:10px 11px; font-size:14px;}
+  #setup button.save{margin-top:14px; width:100%; background:var(--accent); color:#04263b; border:none;
+    border-radius:10px; padding:11px; font-size:14px; font-weight:700; cursor:pointer;}
+  #setup .note{font-size:11px; color:var(--dim); margin-top:9px; line-height:1.5;}
+  .textrow{width:100%; max-width:520px; display:flex; gap:8px; margin-top:20px;}
+  .textrow input{flex:1; background:var(--panel); border:1px solid var(--line); color:var(--text);
+    border-radius:11px; padding:11px 12px; font-size:14px;}
+  .textrow button{background:#10344d; border:1px solid #1d5a80; color:var(--text);
+    border-radius:11px; padding:0 16px; font-size:14px; cursor:pointer;}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">J.A.R.V.I.S.<small>VOICE ASSISTANT</small></div>
+  <button class="gear" id="gearBtn" title="設定">⚙</button>
+</header>
+
+<main>
+  <div class="orb-wrap idle" id="orb">
+    <div class="ring"></div><div class="ring r2"></div><div class="ring r3"></div>
+    <div class="core" id="core"></div>
+  </div>
+  <div id="status">タップして会話をはじめる</div>
+  <div id="substatus"></div>
+  <div class="hint">会話中にもう一度タップすると終了します</div>
+
+  <div id="log"></div>
+
+  <div class="textrow">
+    <input id="textInput" type="text" placeholder="テキストで送る（音声が使えないとき）" autocomplete="off">
+    <button id="textSend">送信</button>
+  </div>
+</main>
+
+<section id="setup">
+  <h2>接続設定</h2>
+  <label>サーバーURL</label>
+  <input id="cfgUrl" type="url" autocomplete="off">
+  <label>接続キー（OPENJARVIS_API_KEY）</label>
+  <input id="cfgKey" type="password" autocomplete="off">
+  <label>モデル</label>
+  <input id="cfgModel" type="text" autocomplete="off">
+  <button class="save" id="cfgSave">保存する</button>
+  <p class="note">キーはこの端末のブラウザ内にだけ保存されます。サーバーに困ったときは設定し直してください。</p>
+</section>
+
+<script>
+'use strict';
+/* ── Config ─────────────────────────────────────────── */
+const LS_KEY = 'jarvis_voice_v1';
+const DEFAULTS = {
+  url: 'https://openjarvis-server-4f8a.onrender.com',
+  key: '',
+  model: 'gemini-3.1-flash-lite',
+};
+let cfg = { ...DEFAULTS };
+try { cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LS_KEY) || '{}') }; } catch (e) {}
+function saveCfg() { localStorage.setItem(LS_KEY, JSON.stringify(cfg)); }
+
+/* ── DOM ────────────────────────────────────────────── */
+const orb = document.getElementById('orb');
+const statusEl = document.getElementById('status');
+const subEl = document.getElementById('substatus');
+const logEl = document.getElementById('log');
+const setupEl = document.getElementById('setup');
+const cfgUrl = document.getElementById('cfgUrl');
+const cfgKey = document.getElementById('cfgKey');
+const cfgModel = document.getElementById('cfgModel');
+
+function setState(state, main, sub) {
+  orb.className = 'orb-wrap ' + state;
+  if (main !== undefined) statusEl.textContent = main;
+  if (sub !== undefined) subEl.textContent = sub;
+}
+function addMsg(role, text) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  const who = document.createElement('span');
+  who.className = 'who';
+  who.textContent = role === 'user' ? 'YOU' : 'J.A.R.V.I.S.';
+  div.appendChild(who);
+  div.appendChild(document.createTextNode(text));
+  logEl.prepend(div);
+  while (logEl.children.length > 12) logEl.removeChild(logEl.lastChild);
+}
+
+/* ── Session state ──────────────────────────────────── */
+let session = false;          // conversation loop on/off
+let busy = false;             // a turn is in flight
+let emptyCount = 0;
+let history = [];             // {role, content}
+let abortCtl = null;          // AbortController for in-flight fetches
+let wakeLock = null;
+let audioCtx = null;
+let currentAudio = null;
+
+async function keepAwake(on) {
+  try {
+    if (on && navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+    else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { /* best effort */ }
+}
+
+function authHeaders(extra) {
+  return Object.assign({ Authorization: 'Bearer ' + cfg.key }, extra || {});
+}
+
+/* ── Recording with silence detection ───────────────── */
+function recordOnce() {
+  return new Promise(async (resolve) => {
+    let stream, recorder;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (e) {
+      resolve({ error: 'マイクの許可が必要です' });
+      return;
+    }
+    const chunks = [];
+    try { recorder = new MediaRecorder(stream); }
+    catch (e) {
+      stream.getTracks().forEach((t) => t.stop());
+      resolve({ error: '録音に対応していないブラウザです' });
+      return;
+    }
+    recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+
+    // Silence detection via AnalyserNode (shared ctx, resumed per turn).
+    let analyser = null, buf = null;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      await audioCtx.resume();
+      const src = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      buf = new Uint8Array(analyser.fftSize);
+      src.connect(analyser);
+    } catch (e) { analyser = null; }
+
+    const startedAt = Date.now();
+    let hasSpoken = false, lastSoundAt = Date.now(), timer = null;
+    const SILENCE_MS = 1600, NO_SPEECH_MS = 7000, MAX_MS = 60000;
+    const finish = () => {
+      if (timer) clearInterval(timer);
+      try { recorder.stop(); } catch (e) {}
+    };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const type = recorder.mimeType || 'audio/webm';
+      resolve({ blob: new Blob(chunks, { type }), mime: type, heard: hasSpoken });
+    };
+    recorder.start();
+    timer = setInterval(() => {
+      const now = Date.now();
+      if (analyser && buf) {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+        const rms = Math.sqrt(sum / buf.length);
+        if (rms > 0.035) { hasSpoken = true; lastSoundAt = now; }
+      }
+      if (hasSpoken && now - lastSoundAt > SILENCE_MS) finish();
+      else if (!hasSpoken && now - startedAt > NO_SPEECH_MS) finish();
+      else if (now - startedAt > MAX_MS) finish();
+    }, 120);
+  });
+}
+
+async function transcribe(blob, mime) {
+  const ext = mime.includes('mp4') ? 'mp4' : mime.includes('aac') ? 'm4a' : 'webm';
+  const fd = new FormData();
+  fd.append('file', blob, 'recording.' + ext);
+  const res = await fetch(cfg.url + '/v1/speech/transcribe', {
+    method: 'POST', headers: authHeaders(), body: fd, signal: abortCtl?.signal,
+  });
+  if (!res.ok) throw new Error('文字起こしに失敗（' + res.status + '）');
+  const data = await res.json();
+  return (data.text || '').trim();
+}
+
+/* ── Chat (SSE, OpenAI-style) ───────────────────────── */
+async function chat(messages) {
+  const res = await fetch(cfg.url + '/v1/chat/completions', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ model: cfg.model, messages, stream: true }),
+    signal: abortCtl?.signal,
+  });
+  if (!res.ok) throw new Error('サーバー応答エラー（' + res.status + '）');
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '', out = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, idx).trim();
+      buffer = buffer.slice(idx + 1);
+      if (!line.startsWith('data:')) continue;
+      const payload = line.slice(5).trim();
+      if (payload === '[DONE]') continue;
+      try {
+        const json = JSON.parse(payload);
+        const delta = json.choices?.[0]?.delta?.content;
+        if (delta) out += delta;
+      } catch (e) { /* named events etc. */ }
+    }
+  }
+  return out.trim();
+}
+
+/* ── TTS (chunked, sequential with prefetch) ────────── */
+function splitChunks(text, max = 400) {
+  const clean = text
+    .replace(/[#>*`_~\-]{1,}/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return [];
+  const sentences = clean.match(/[^。！？.!?]+[。！？.!?]?/g) || [clean];
+  const chunks = [];
+  let cur = '';
+  for (const s of sentences) {
+    if ((cur + s).length > max && cur) { chunks.push(cur); cur = s; }
+    else cur += s;
+    while (cur.length > max) { chunks.push(cur.slice(0, max)); cur = cur.slice(max); }
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+async function synth(text) {
+  const res = await fetch(cfg.url + '/v1/speech/synthesize', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ text }),
+    signal: abortCtl?.signal,
+  });
+  if (!res.ok) throw new Error('読み上げに失敗（' + res.status + '）');
+  return res.blob();
+}
+function playBlob(blob) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    currentAudio = audio;
+    const done = () => { URL.revokeObjectURL(url); if (currentAudio === audio) currentAudio = null; resolve(); };
+    audio.onended = done;
+    audio.onerror = done;
+    audio.play().catch(done);
+  });
+}
+async function speak(text) {
+  const chunks = splitChunks(text);
+  let next = chunks.length ? synth(chunks[0]).catch(() => null) : null;
+  for (let i = 0; i < chunks.length; i++) {
+    if (!session && !busy) break;
+    const blob = await next;
+    next = i + 1 < chunks.length ? synth(chunks[i + 1]).catch(() => null) : null;
+    if (blob) await playBlob(blob);
+    if (!session) break;
+  }
+}
+
+/* ── Conversation loop ──────────────────────────────── */
+async function takeTurn() {
+  if (!session) return;
+  busy = true;
+  setState('listening', '聞き取り中…', '話しかけてください');
+  const rec = await recordOnce();
+  if (!session) { busy = false; return; }
+  if (rec.error) { endSession(rec.error); return; }
+  if (!rec.heard || !rec.blob || rec.blob.size === 0) {
+    emptyCount++;
+    if (emptyCount >= 2) { endSession('声が聞き取れなかったため終了しました'); return; }
+    busy = false;
+    setState('idle', 'もう一度どうぞ', '声が聞き取れませんでした');
+    setTimeout(takeTurn, 500);
+    return;
+  }
+  setState('thinking', '文字起こし中…', '');
+  let text = '';
+  try { text = await transcribe(rec.blob, rec.mime); }
+  catch (e) { if (session) endSession(e.message); return; }
+  if (!session) { busy = false; return; }
+  if (!text) {
+    emptyCount++;
+    if (emptyCount >= 2) { endSession('聞き取れなかったため終了しました'); return; }
+    busy = false;
+    setTimeout(takeTurn, 400);
+    return;
+  }
+  emptyCount = 0;
+  addMsg('user', text);
+  history.push({ role: 'user', content: text });
+  await runChat();
+}
+
+async function runChat() {
+  busy = true;
+  abortCtl = new AbortController();
+  setState('thinking', '考え中…', '');
+  let reply = '';
+  try {
+    reply = await chat(history.slice(-20));
+  } catch (e) {
+    if (session) endSession(e.name === 'AbortError' ? '終了しました' : e.message);
+    else setState('idle', 'エラー', e.message);
+    busy = false;
+    return;
+  }
+  if (!reply) reply = 'すみません、応答が生成できませんでした。';
+  history.push({ role: 'assistant', content: reply });
+  addMsg('assistant', reply);
+  setState('speaking', '読み上げ中…', '');
+  try { await speak(reply); } catch (e) { /* keep looping */ }
+  busy = false;
+  if (session) setTimeout(takeTurn, 450);
+  else setState('idle', 'タップして会話をはじめる', '');
+}
+
+function startSession() {
+  if (!cfg.key) { openSetup('まず接続キーを入力してください'); return; }
+  session = true;
+  emptyCount = 0;
+  keepAwake(true);
+  takeTurn();
+}
+function endSession(message) {
+  session = false;
+  busy = false;
+  abortCtl?.abort();
+  if (currentAudio) { try { currentAudio.pause(); } catch (e) {} currentAudio = null; }
+  keepAwake(false);
+  setState('idle', message || 'タップして会話をはじめる', '');
+}
+
+orb.addEventListener('click', () => {
+  if (session || busy) endSession('終了しました');
+  else startSession();
+});
+
+/* ── Text fallback ──────────────────────────────────── */
+async function sendText() {
+  const input = document.getElementById('textInput');
+  const text = input.value.trim();
+  if (!text || busy) return;
+  if (!cfg.key) { openSetup('まず接続キーを入力してください'); return; }
+  input.value = '';
+  addMsg('user', text);
+  history.push({ role: 'user', content: text });
+  session = false; // one-shot: speak the reply but do not reopen the mic
+  await runChat();
+}
+document.getElementById('textSend').addEventListener('click', sendText);
+document.getElementById('textInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') sendText();
+});
+
+/* ── Setup panel ────────────────────────────────────── */
+function openSetup(note) {
+  cfgUrl.value = cfg.url; cfgKey.value = cfg.key; cfgModel.value = cfg.model;
+  setupEl.classList.add('open');
+  if (note) setState('error', note, '設定を保存してください');
+}
+document.getElementById('gearBtn').addEventListener('click', () => {
+  setupEl.classList.contains('open') ? setupEl.classList.remove('open') : openSetup();
+});
+document.getElementById('cfgSave').addEventListener('click', () => {
+  cfg = {
+    url: cfgUrl.value.trim().replace(/\/+$/, '') || DEFAULTS.url,
+    key: cfgKey.value.trim(),
+    model: cfgModel.value.trim() || DEFAULTS.model,
+  };
+  saveCfg();
+  setupEl.classList.remove('open');
+  setState('idle', '保存しました', 'タップして会話をはじめる');
+});
+
+if (!cfg.key) openSetup('接続キーを設定してください');
+</script>
+</body>
+</html>
