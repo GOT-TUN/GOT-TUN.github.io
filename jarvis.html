@@ -381,7 +381,7 @@ async function chat(messages) {
 }
 
 /* ── TTS (chunked, sequential with prefetch) ────────── */
-function splitChunks(text, max = 400) {
+function splitChunks(text, max = 200) {
   const clean = text
     .replace(/[#>*`_~\-]{1,}/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -430,30 +430,53 @@ function unlockPlayer() {
   a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
   a.play().catch(() => {});
 }
-function playBlob(blob) {
+let playGen = 0;
+function playBlob(blob, attempt = 0) {
   return new Promise((resolve) => {
+    const gen = playGen;
     const url = URL.createObjectURL(blob);
-    const audio = ensurePlayer();
+    const audio = new Audio();
+    audio.playsInline = true;
     currentAudio = audio;
-    let levelTimer = setInterval(() => {
-      if (!audio.paused && !audio.ended) {
-        // Smooth speech-like envelope (layered sines, no jitter).
-        const t = performance.now() / 1000;
-        setLevel(0.45 + 0.3 * Math.sin(t * 2.1) * Math.sin(t * 0.63) + 0.18 * Math.sin(t * 5.3));
-      }
-    }, 120);
-    const done = () => {
-      clearInterval(levelTimer);
+    const startedAt = Date.now();
+    let lastCT = -1;
+    let frozenFor = 0;
+    let finished = false;
+    const finish = (ok) => {
+      if (finished) return;
+      finished = true;
+      clearInterval(watch);
       audio.onended = null;
       audio.onerror = null;
       URL.revokeObjectURL(url);
       if (currentAudio === audio) currentAudio = null;
-      resolve();
+      // Instant death (error/ended within 0.6s on audio that should run
+      // longer) gets one retry on a fresh element.
+      if (!ok && attempt === 0 && Date.now() - startedAt < 600 && gen === playGen) {
+        setTimeout(() => { playBlob(blob, 1).then(resolve); }, 300);
+      } else {
+        resolve();
+      }
     };
-    audio.onended = done;
-    audio.onerror = done;
+    const watch = setInterval(() => {
+      if (gen !== playGen) { finish(false); return; }
+      if (!audio.paused && !audio.ended) {
+        const t = performance.now() / 1000;
+        setLevel(0.45 + 0.3 * Math.sin(t * 2.1) * Math.sin(t * 0.63) + 0.18 * Math.sin(t * 5.3));
+        if (audio.currentTime === lastCT) {
+          frozenFor += 250;
+          if (frozenFor >= 4000) finish(false);       // stalled mid-play
+        } else { frozenFor = 0; lastCT = audio.currentTime; }
+      } else if (!audio.ended && audio.readyState < 3 && Date.now() - startedAt > 6000) {
+        finish(false);                                 // never got going
+      }
+      if (Date.now() - startedAt > 120000) finish(false); // hard cap
+    }, 250);
+    audio.onended = () => finish(true);
+    audio.onerror = () => finish(false);
     audio.src = url;
-    audio.play().catch(done);
+    const p = audio.play();
+    if (p) p.catch(() => finish(false));
   });
 }
 async function speak(text, force = false) {
@@ -539,6 +562,7 @@ function startSession() {
 function endSession(message) {
   session = false;
   busy = false;
+  playGen++;
   abortCtl?.abort();
   if (currentAudio) { try { currentAudio.pause(); } catch (e) {} currentAudio = null; }
   keepAwake(false);
@@ -562,7 +586,9 @@ orb.addEventListener('click', () => {
 const forceBtn = document.getElementById('forceBtn');
 function stopForce() {
   forceSpeaking = false;
+  playGen++;
   abortCtl?.abort();
+  if (currentAudio) { try { currentAudio.pause(); } catch (e) {} }
   if (player) { try { player.pause(); } catch (e) {} }
   forceBtn.classList.remove('playing');
   forceBtn.textContent = '🔊 最後の返事を読み上げ';
