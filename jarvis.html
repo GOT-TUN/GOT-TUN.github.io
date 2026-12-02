@@ -35,6 +35,10 @@
   #status{font-size:15px; color:var(--text); min-height:22px; text-align:center; margin-top:10px;}
   #substatus{font-size:12px; color:var(--dim); min-height:16px; text-align:center; margin-top:2px;}
   .hint{font-size:12px; color:var(--dim); margin-top:6px; text-align:center;}
+  .force-btn{margin-top:12px; background:var(--panel); border:1px solid #1d5a80; color:var(--text);
+    border-radius:999px; padding:9px 18px; font-size:13px; cursor:pointer; opacity:.45; flex:none;}
+  .force-btn.ready{opacity:1;}
+  .force-btn.playing{border-color:var(--accent); color:var(--accent2);}
 
   /* ── Transcript ──────────────────────── */
   #log{width:100%; margin-top:18px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; flex:1; min-height:0; width:100%;}
@@ -81,6 +85,7 @@
   <div id="status">タップして会話をはじめる</div>
   <div id="substatus"></div>
   <div class="hint">会話中にもう一度タップすると終了します</div>
+  <button class="force-btn" id="forceBtn">🔊 最後の返事を読み上げ</button>
 
   <div id="log"></div>
 
@@ -249,6 +254,8 @@ let session = false;          // conversation loop on/off
 let busy = false;             // a turn is in flight
 let emptyCount = 0;
 let history = [];             // {role, content}
+let lastReply = '';
+let forceSpeaking = false;
 let abortCtl = null;          // AbortController for in-flight fetches
 let wakeLock = null;
 let audioCtx = null;
@@ -449,15 +456,16 @@ function playBlob(blob) {
     audio.play().catch(done);
   });
 }
-async function speak(text) {
+async function speak(text, force = false) {
+  const alive = () => session || (force && forceSpeaking);
   const chunks = splitChunks(text);
   let next = chunks.length ? synth(chunks[0]).catch(() => null) : null;
   for (let i = 0; i < chunks.length; i++) {
-    if (!session && !busy) break;
+    if (!alive() && !busy) break;
     const blob = await next;
     next = i + 1 < chunks.length ? synth(chunks[i + 1]).catch(() => null) : null;
     if (blob) await playBlob(blob);
-    if (!session) break;
+    if (!alive()) break;
   }
 }
 
@@ -509,6 +517,8 @@ async function runChat() {
     return;
   }
   if (!reply) reply = 'すみません、応答が生成できませんでした。';
+  lastReply = reply;
+  document.getElementById('forceBtn').classList.add('ready');
   history.push({ role: 'assistant', content: reply });
   addMsg('assistant', reply);
   setState('speaking', '読み上げ中…', '');
@@ -520,6 +530,7 @@ async function runChat() {
 
 function startSession() {
   if (!cfg.key) { openSetup('まず接続キーを入力してください'); return; }
+  if (forceSpeaking) stopForce();
   session = true;
   emptyCount = 0;
   keepAwake(true);
@@ -545,6 +556,32 @@ orb.addEventListener('click', () => {
   } catch (e) { /* analysis stays best-effort */ }
   unlockPlayer();
   startSession();
+});
+
+/* ── Force read-aloud (replays the last reply on tap) ── */
+const forceBtn = document.getElementById('forceBtn');
+function stopForce() {
+  forceSpeaking = false;
+  abortCtl?.abort();
+  if (player) { try { player.pause(); } catch (e) {} }
+  forceBtn.classList.remove('playing');
+  forceBtn.textContent = '🔊 最後の返事を読み上げ';
+}
+forceBtn.addEventListener('click', async () => {
+  if (forceSpeaking) { stopForce(); if (!session) setState('idle', 'タップして会話をはじめる', ''); return; }
+  if (!lastReply || busy) return;
+  if (!cfg.key) { openSetup('まず接続キーを入力してください'); return; }
+  forceSpeaking = true;
+  forceBtn.classList.add('playing');
+  forceBtn.textContent = '⏸ 読み上げを止める';
+  abortCtl = new AbortController();
+  setState('speaking', '読み上げ中…', '');
+  try { await speak(lastReply, true); } catch (e) { /* aborted etc. */ }
+  const wasForce = forceSpeaking;
+  forceSpeaking = false;
+  forceBtn.classList.remove('playing');
+  forceBtn.textContent = '🔊 最後の返事を読み上げ';
+  if (!session && wasForce) setState('idle', 'タップして会話をはじめる', '');
 });
 
 /* ── Text fallback ──────────────────────────────────── */
