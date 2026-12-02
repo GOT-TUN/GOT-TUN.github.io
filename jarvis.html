@@ -435,8 +435,10 @@ function playBlob(blob, attempt = 0) {
   return new Promise((resolve) => {
     const gen = playGen;
     const url = URL.createObjectURL(blob);
-    const audio = new Audio();
-    audio.playsInline = true;
+    // One persistent element: a fresh element per chunk gets its play()
+    // rejected by iOS autoplay rules from the second chunk onward, while
+    // the gesture-unlocked shared element keeps playing.
+    const audio = ensurePlayer();
     currentAudio = audio;
     const startedAt = Date.now();
     let lastCT = -1;
