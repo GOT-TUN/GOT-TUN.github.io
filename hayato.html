@@ -224,7 +224,7 @@ function detectIntent(text) {
 }
 function armIdleTimer() {
   if (idleTimer) clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => { if (!session && !busy) playAnim('lie', true); }, 120000);
+  idleTimer = null; /* standby: keep the transparent still, no clip (no baked-in background) */
 }
 armIdleTimer();
 
