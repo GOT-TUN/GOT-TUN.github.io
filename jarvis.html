@@ -27,7 +27,7 @@
     width:38px; height:38px; font-size:17px; cursor:pointer;}
   main{width:100%; max-width:520px; display:flex; flex-direction:column; align-items:center; flex:1; min-height:0;}
 
-  /* ── Orb (constellation sphere, voice-reactive) ── */
+  /* ── Orb (reactor core, voice-reactive) ── */
   .orb-wrap{position:relative; width:236px; height:236px; margin:12px 0 6px; cursor:pointer; flex:none;
     display:flex; align-items:center; justify-content:center;}
   #sphereCanvas{width:100%; height:100%; pointer-events:none;}
@@ -158,11 +158,13 @@ function setState(state, main, sub) {
   if (sub !== undefined) subEl.textContent = sub;
 }
 
-/* ── Constellation sphere (canvas, voice-reactive) ────
-   A Fibonacci-sphere network drawn every frame. Voice level displaces
-   each node radially (per-node phase, so the surface ripples and the
-   connecting lines genuinely stretch and shrink) and also expands the
-   whole sphere. Heavy smoothing keeps the motion organic, not jittery. */
+/* ── Reactor core (canvas, voice-reactive) ───────────
+   Original arc-reactor-style HUD drawn every frame: a pulsing
+   glowing core, 10 coil segments, and several concentric rings
+   (tick gauge, segmented arcs, dotted ring, panel ring) rotating
+   at different speeds and directions. Voice level brightens and
+   expands the core; state changes the spin speed. Colour comes
+   from the user swatch via applySphereColor(). */
 let sphereRGB = [32, 255, 116];
 function applySphereColor() {
   if (Array.isArray(cfg.color) && cfg.color.length === 3) sphereRGB = cfg.color;
@@ -173,29 +175,37 @@ function setLevel(rms) {
   const v = Math.min(1, rms * 2.4);
   if (v > rawLevel) rawLevel = v;
 }
-const sphere = (() => {
+const reactor = (() => {
   const canvas = document.getElementById('sphereCanvas');
   const ctx = canvas.getContext('2d');
-  const N = 150, GOLDEN = Math.PI * (3 - Math.sqrt(5));
-  const nodes = [];
-  for (let i = 0; i < N; i++) {
-    const y = 1 - (i / (N - 1)) * 2;
-    const rad = Math.sqrt(Math.max(0, 1 - y * y));
-    const theta = GOLDEN * i;
-    nodes.push({
-      x: Math.cos(theta) * rad, y, z: Math.sin(theta) * rad,
-      phase: Math.random() * Math.PI * 2,
-      wob: 0.7 + Math.random() * 0.6,   // per-node reactivity weight
-    });
+  const W = canvas.width, C = W / 2;
+  const TAU = Math.PI * 2;
+  let aOuter = 0, aSeg = 0, aDots = 0, aMid = 0, aInner = 0, aTri = 0;
+  let disp = 0, corePulse = 0, last = performance.now();
+  const ripples = [];   // expanding rings emitted while speaking
+
+  function rgba(mix, alpha) {
+    // mix: 0 = pure accent colour, 1 = white
+    const r = Math.round(sphereRGB[0] + (255 - sphereRGB[0]) * mix);
+    const g = Math.round(sphereRGB[1] + (255 - sphereRGB[1]) * mix);
+    const b = Math.round(sphereRGB[2] + (255 - sphereRGB[2]) * mix);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha.toFixed(3) + ')';
   }
-  const edges = [];
-  for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
-    const a = nodes[i], b = nodes[j];
-    const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-    if (d < 0.47) edges.push([i, j]);
+  function arc(r, a0, a1, width, style, blur) {
+    ctx.beginPath();
+    ctx.arc(C, C, r, a0, a1);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = style;
+    ctx.shadowColor = rgba(0, 0.75);
+    ctx.shadowBlur = blur || 0;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
   }
-  let angle = 0, disp = 0, last = performance.now();
-  const TILT = 0.42, cosT = Math.cos(TILT), sinT = Math.sin(TILT);
+  function ring(r, width, style) { arc(r, 0, TAU, width, style, 0); }
+  function coilRect(w, h, r) {
+    if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, r); }
+    else { ctx.beginPath(); ctx.rect(-w / 2, -h / 2, w, h); }
+  }
 
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -205,45 +215,134 @@ const sphere = (() => {
       : orb.classList.contains('thinking') ? 'thinking' : 'idle';
     const target = (st === 'listening' || st === 'speaking') ? rawLevel : 0;
     disp += (target - disp) * Math.min(1, dt * 7);      // smoothed loudness
-    angle += dt * (st === 'thinking' ? 0.55 : st === 'idle' ? 0.07 : 0.18);
+    corePulse += ((st === 'thinking' ? 0.45 : disp) - corePulse) * Math.min(1, dt * 5);
 
-    const W = canvas.width, C = W / 2;
-    const breathe = 1 + 0.018 * Math.sin(now / 1400);  // calm idle breathing
-    const R = C * 0.86 * breathe * (1 + disp * 0.13);  // whole-sphere expansion
-    const cosA = Math.cos(angle), sinA = Math.sin(angle);
+    const spin = st === 'thinking' ? 3.0 : st === 'listening' ? 1.7 : st === 'speaking' ? 1.4 : 1.0;
+    aOuter += dt * 0.06 * spin;
+    aSeg   += dt * 0.22 * spin;
+    aDots  -= dt * 0.11 * spin;
+    aMid   -= dt * 0.16 * spin;
+    aInner += dt * 0.35 * spin;
+    aTri   += dt * 0.10 * spin;
+
     const t = now / 1000;
-    const pts = new Array(N);
-    for (let i = 0; i < N; i++) {
-      const n = nodes[i];
-      // Radial displacement: voice pushes the surface out in ripples, so
-      // neighbouring nodes separate and their connecting lines stretch.
-      const ripple = 1
-        + disp * 0.17 * n.wob * (0.65 + 0.35 * Math.sin(t * 2.3 + n.phase))
-        + 0.008 * Math.sin(t * 0.9 + n.phase * 1.7);
-      const x = n.x * ripple, y = n.y * ripple, z = n.z * ripple;
-      const rx = x * cosA + z * sinA, rz = -x * sinA + z * cosA;
-      const ry = y * cosT - rz * sinT, rz2 = y * sinT + rz * cosT;
-      pts[i] = { sx: C + rx * R, sy: C + ry * R, depth: (rz2 + 1) / 2 };
-    }
+    const breathe = 1 + 0.015 * Math.sin(now / 1400);  // calm idle breathing
+    const coreR = C * 0.235 * breathe * (1 + corePulse * 0.15 + disp * 0.10);
+
     ctx.clearRect(0, 0, W, W);
-    ctx.lineWidth = 1.1;
-    for (const [i, j] of edges) {
-      const a = pts[i], b = pts[j];
-      const d = (a.depth + b.depth) / 2;
-      ctx.strokeStyle = 'rgba(' + sphereRGB[0] + ',' + sphereRGB[1] + ',' + sphereRGB[2] + ',' + (0.10 + d * 0.38).toFixed(3) + ')';
-      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+
+    // Faint hologram backdrop disc.
+    const bg = ctx.createRadialGradient(C, C, 0, C, C, C * 0.98);
+    bg.addColorStop(0, rgba(0, 0.05 + disp * 0.05));
+    bg.addColorStop(0.75, rgba(0, 0.028));
+    bg.addColorStop(1, rgba(0, 0));
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, W);
+
+    // Outer tick gauge (slow rotation).
+    ctx.save();
+    ctx.translate(C, C); ctx.rotate(aOuter); ctx.translate(-C, -C);
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * TAU, major = i % 6 === 0;
+      const r0 = C * 0.90, r1 = C * (major ? 0.965 : 0.94);
+      ctx.beginPath();
+      ctx.moveTo(C + Math.cos(a) * r0, C + Math.sin(a) * r0);
+      ctx.lineTo(C + Math.cos(a) * r1, C + Math.sin(a) * r1);
+      ctx.lineWidth = major ? 3 : 1.4;
+      ctx.strokeStyle = rgba(0.15, major ? 0.55 : 0.30);
+      ctx.stroke();
     }
-    for (const p of pts) {
-      const r = 1.4 + p.depth * 2.3 + disp * 0.9;
-      const nr = Math.round(sphereRGB[0] + (255 - sphereRGB[0]) * 0.35);
-      const ng = Math.round(sphereRGB[1] + (255 - sphereRGB[1]) * 0.35);
-      const nb = Math.round(sphereRGB[2] + (255 - sphereRGB[2]) * 0.35);
-      ctx.fillStyle = 'rgba(' + nr + ',' + ng + ',' + nb + ',' + (0.35 + p.depth * 0.65).toFixed(3) + ')';
-      ctx.shadowColor = 'rgba(' + sphereRGB[0] + ',' + sphereRGB[1] + ',' + sphereRGB[2] + ',.8)';
-      ctx.shadowBlur = 7;
-      ctx.beginPath(); ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ring(C * 0.895, 1.2, rgba(0.1, 0.35));
+
+    // Outer segmented arcs + marker dots.
+    const segSpans = [[0, 1.15], [1.75, 2.5], [3.3, 4.45], [5.0, 5.9]];
+    for (const [s, e] of segSpans) arc(C * 0.845, aSeg + s, aSeg + e, 5, rgba(0.2, 0.50 + disp * 0.30), 8);
+    for (let i = 0; i < 4; i++) {
+      const a = aSeg + i * (TAU / 4) + 0.35;
+      ctx.fillStyle = rgba(0.45, 0.8);
+      ctx.beginPath(); ctx.arc(C + Math.cos(a) * C * 0.845, C + Math.sin(a) * C * 0.845, 4.5, 0, TAU); ctx.fill();
+    }
+
+    // Dotted ring (counter-rotating).
+    for (let i = 0; i < 48; i++) {
+      const a = aDots + (i / 48) * TAU;
+      ctx.fillStyle = rgba(0.25, i % 4 === 0 ? 0.75 : 0.35);
+      ctx.beginPath(); ctx.arc(C + Math.cos(a) * C * 0.775, C + Math.sin(a) * C * 0.775, i % 4 === 0 ? 3 : 1.8, 0, TAU); ctx.fill();
+    }
+
+    // Mid panel ring (counter-rotating thick segments with a bright edge).
+    for (let i = 0; i < 6; i++) {
+      const s = aMid + i * (TAU / 6) + 0.10, e = aMid + (i + 1) * (TAU / 6) - 0.10;
+      arc(C * 0.665, s, e, 13, rgba(0.05, 0.30 + disp * 0.35), 10);
+      arc(C * 0.665, s, e, 3, rgba(0.55, 0.55 + disp * 0.30), 6);
+    }
+    ring(C * 0.60, 1.4, rgba(0.1, 0.4));
+
+    // Coil ring: 10 glowing segments around the core.
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * TAU - Math.PI / 2;
+      const x = C + Math.cos(a) * C * 0.435, y = C + Math.sin(a) * C * 0.435;
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
+      const glow = 0.50 + 0.15 * Math.sin(t * 2.2 + i * 1.7) + disp * 0.45;
+      ctx.fillStyle = rgba(0.65, Math.min(1, glow));
+      ctx.shadowColor = rgba(0.2, 0.9); ctx.shadowBlur = 12;
+      coilRect(13, 26 * (1 + disp * 0.12), 5); ctx.fill();
+      ctx.restore();
     }
     ctx.shadowBlur = 0;
+
+    // Inner dashed ring (spins up while thinking).
+    ctx.save();
+    ctx.translate(C, C); ctx.rotate(aInner); ctx.translate(-C, -C);
+    ctx.setLineDash([26, 14]);
+    ctx.beginPath(); ctx.arc(C, C, C * 0.345, 0, TAU);
+    ctx.lineWidth = 4; ctx.strokeStyle = rgba(0.35, 0.65 + disp * 0.25);
+    ctx.shadowColor = rgba(0, 0.8); ctx.shadowBlur = 8; ctx.stroke();
+    ctx.restore();
+    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+
+    // Ripples emitted while speaking.
+    if (st === 'speaking' && disp > 0.35 && (ripples.length === 0 || now - ripples[ripples.length - 1].born > 260)) {
+      ripples.push({ born: now });
+    }
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const age = (now - ripples[i].born) / 1100;
+      if (age >= 1) { ripples.splice(i, 1); continue; }
+      ring(C * (0.30 + age * 0.62), 2.5, rgba(0.3, (1 - age) * 0.4));
+    }
+
+    // Core: white-hot centre blending into the accent colour, pulsing.
+    const flicker = 1 + 0.03 * Math.sin(t * 9.3) * (0.4 + corePulse);
+    const g = ctx.createRadialGradient(C, C, 0, C, C, coreR * flicker);
+    g.addColorStop(0, 'rgba(255,255,255,0.98)');
+    g.addColorStop(0.35, rgba(0.85, 0.95));
+    g.addColorStop(0.75, rgba(0.35, 0.75));
+    g.addColorStop(1, rgba(0, 0.12));
+    ctx.beginPath(); ctx.arc(C, C, coreR * flicker, 0, TAU);
+    ctx.fillStyle = g;
+    ctx.shadowColor = rgba(0.15, 0.95);
+    ctx.shadowBlur = 34 + disp * 46;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ring(coreR * 1.02, 2, rgba(0.7, 0.85));
+
+    // Subtle rotating triangle motif inside the core.
+    ctx.save();
+    ctx.translate(C, C); ctx.rotate(aTri);
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + i * (TAU / 3);
+      const px = Math.cos(a) * coreR * 0.62, py = Math.sin(a) * coreR * 0.62;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.stroke();
+    ctx.restore();
+
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
