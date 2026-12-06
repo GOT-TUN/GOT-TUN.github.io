@@ -72,6 +72,10 @@
     border-radius:11px; padding:0 16px; font-size:14px; cursor:pointer;}
 
   .textrow #imgBtn{padding:0 12px; font-size:17px;}
+  .textrow #drawBtn{padding:0 12px; font-size:17px;}
+  .textrow #drawBtn.on{background:#7a4d12; border-color:#e8a33d;}
+  .msg img.gen{display:block; margin-top:8px; max-width:260px; width:100%; border-radius:10px;}
+  .msg .cap{display:block; margin-top:6px; font-size:11px; opacity:.65; word-break:break-all;}
   #attachBar{width:100%; max-width:520px; display:flex; align-items:center; gap:10px; margin-top:10px;
     background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:8px 10px; font-size:13px;}
   #attachBar[hidden]{display:none;}
@@ -100,6 +104,7 @@
 
   <div class="textrow">
     <button id="imgBtn" title="画像を添付" aria-label="画像を添付">📷</button>
+    <button id="drawBtn" title="画像生成モード" aria-label="画像生成モード">🎨</button>
     <input id="textInput" type="text" placeholder="テキストで送る（音声が使えないとき）" autocomplete="off">
     <button id="textSend">送信</button>
   </div>
@@ -777,6 +782,7 @@ async function takeTurn() {
 }
 
 async function runChat() {
+  if (drawMode) { await runDraw(); return; }
   busy = true;
   abortCtl = new AbortController();
   setState('thinking', '考え中…', '');
@@ -911,6 +917,72 @@ function withPendingImage(messages) {
     if (out[i].role === 'user') { out[i] = { ...out[i], images: [taken.b64] }; break; }
   }
   return out;
+}
+
+/* ── Image generation (Pollinations via server) ────── */
+let drawMode = false;
+const drawBtn = document.getElementById('drawBtn');
+const textInputEl = document.getElementById('textInput');
+const origPlaceholder = textInputEl.placeholder;
+drawBtn.addEventListener('click', () => {
+  drawMode = !drawMode;
+  drawBtn.classList.toggle('on', drawMode);
+  textInputEl.placeholder = drawMode ? '描いてほしいものを入力…' : origPlaceholder;
+  if (drawMode) textInputEl.focus();
+});
+async function generateImage(prompt) {
+  const res = await fetch(cfg.url + '/v1/images/generate', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ prompt }),
+    signal: abortCtl?.signal,
+  });
+  if (!res.ok) throw new Error('サーバー応答エラー（' + res.status + '）');
+  return res.json();
+}
+function addImageMsg(dataUrl, promptEn) {
+  addMsg('assistant', '🎨 画像ができました');
+  const last = logEl.querySelector('.msg.assistant');
+  if (!last) return;
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  const im = document.createElement('img');
+  im.className = 'gen';
+  im.src = dataUrl;
+  im.alt = promptEn || '生成画像';
+  a.appendChild(im);
+  last.appendChild(a);
+  if (promptEn) {
+    const cap = document.createElement('span');
+    cap.className = 'cap';
+    cap.textContent = promptEn;
+    last.appendChild(cap);
+  }
+}
+async function runDraw() {
+  busy = true;
+  abortCtl = new AbortController();
+  if (typeof pendingIntent !== 'undefined') pendingIntent = null;
+  const lastUser = [...history].reverse().find((m) => m.role === 'user');
+  const prompt = lastUser ? lastUser.content : '';
+  setState('thinking', '描いてます…', '');
+  addMsg('assistant', '🎨 描いてます…');
+  let failed = false;
+  try {
+    const data = await generateImage(prompt);
+    if (!data || !data.image) throw new Error('empty response');
+    addImageMsg(data.image, data.prompt_en || '');
+    history.push({ role: 'assistant', content: '（画像を生成しました：' + (data.prompt_en || prompt) + '）' });
+  } catch (e) {
+    if (e.name === 'AbortError') { busy = false; return; }
+    failed = true;
+    addMsg('assistant', '画像を生成できませんでした');
+  }
+  busy = false;
+  if (session) setTimeout(takeTurn, 450);
+  else setState('idle', failed ? '画像を生成できませんでした' : 'タップして会話をはじめる', '');
 }
 
 /* ── Text fallback ──────────────────────────────────── */
