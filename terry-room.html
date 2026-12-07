@@ -306,6 +306,24 @@
       .rc-entry-time{flex:0 0 auto;font-size:11px;color:var(--ink-dim);font-weight:600}
       .rc-entry-msg{font-size:14.5px;line-height:1.6;margin-top:2px;overflow-wrap:anywhere;white-space:pre-wrap}
       .rc-entry.terry{background:rgba(255,215,0,.06);border-radius:8px;padding-left:8px;padding-right:8px}
+      .rc-entry.owner{background:rgba(255,215,0,.13);border-radius:8px;padding-left:8px;padding-right:8px}
+      .rc-entry.owner .rc-entry-name{color:#f6e27a}
+      .rc-owner-badge{
+        display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;
+        background:var(--gold);color:var(--accent-ink);font-size:10.5px;font-weight:800;
+        letter-spacing:.05em;vertical-align:2px;box-shadow:0 1px 5px rgba(0,0,0,.3);
+      }
+      #rc-online{
+        margin-left:6px;padding:2px 8px;border-radius:999px;
+        background:#6bcb77;color:#0d2b12;font-size:10.5px;font-weight:800;letter-spacing:.03em;
+        box-shadow:0 0 8px rgba(107,203,119,.55);
+      }
+      #rc-online[hidden]{display:none}
+      #rc-owner-note{
+        font-size:12.5px;line-height:1.55;color:var(--gold-light);font-weight:700;
+        background:rgba(255,215,0,.10);border:1px solid rgba(212,175,55,.45);border-radius:9px;padding:8px 11px;
+      }
+      #rc-owner-note[hidden]{display:none}
       #rc-form{
         border-top:1px solid rgba(212,175,55,.35);padding:12px 16px calc(12px + env(safe-area-inset-bottom));
         background:rgba(0,0,0,.22);display:flex;flex-direction:column;gap:9px;
@@ -388,7 +406,7 @@
       <div class="chip"><span class="dot"></span><span id="clock-chip">✦ テリーの豪華なお部屋 ✦</span></div>
       <div id="topbtns">
         <button class="tbtn" id="btn-follow" type="button">カメラ追尾</button>
-        <button class="tbtn" id="btn-chat" type="button">💬 チャット<span class="gb-newdot" id="rc-newdot"></span></button>
+        <button class="tbtn" id="btn-chat" type="button">💬 チャット<span class="gb-newdot" id="rc-newdot"></span><span id="rc-online" hidden>テリー在室中</span></button>
         <button class="tbtn gb-open" type="button">📖 ゲストブック<span class="gb-newdot" id="gb-newdot"></span></button>
         <button class="tbtn" id="btn-daynight" type="button">🌙 夜にする</button>
       </div>
@@ -431,6 +449,7 @@
           <textarea id="rc-message" maxlength="200" rows="2" placeholder="例：テリー、こんにちは！"></textarea>
         </label>
         <div id="rc-form-err" hidden></div>
+        <div id="rc-owner-note" hidden>👑 テリー本人として参加中です（お名前は「テリー」に固定）。この間、AIテリーの自動返信はお休みするので、本人と直接お話しできます。</div>
         <button id="rc-submit" type="submit">送信する</button>
         <p id="rc-note">発言は部屋に来ているみんなに見えます。個人情報は書かないでね。</p>
       </form>
@@ -487,7 +506,7 @@
               </label>
               <button id="vis-admin-on" type="button">削除モードにする</button>
               <p id="vis-admin-msg" hidden></p>
-              <p class="vis-admin-note">キーは保存されません。この画面を開いている間だけ、削除ボタンが使えます。</p>
+              <p class="vis-admin-note">キーは保存されません。この画面を開いている間だけ、削除ボタンが使えます。同じキーで、チャットにもテリー本人として参加できます（お名前は「テリー」に固定され、発言に「本人」バッジが付きます）。</p>
             </div>
             <div id="vis-status" hidden></div>
             <ul id="vis-list"></ul>
@@ -2334,7 +2353,8 @@
         visRenderList();
         visAdminMsg.textContent = '';
         visAdminBox.hidden = true;
-        visShowStatus('削除モード中です。各キャラの「削除」ボタンから消せます。');
+        visShowStatus('オーナーモード中です。各キャラの「削除」ボタンが使えて、チャットではテリー本人として参加できます。');
+        rcSetOwnerMode(k);
       });
       function visDelete(v, btn){
         if(!visAdminKey) return;
@@ -2342,7 +2362,7 @@
         btn.textContent = '削除中…';
         fetch(VIS_API + '/' + encodeURIComponent(v.id), {
           method: 'DELETE',
-          headers: { 'X-API-Key': visAdminKey }
+          headers: { 'Authorization': 'Bearer ' + visAdminKey }
         }).then(function(r){
           if(!r.ok) throw new Error('HTTP ' + r.status);
           visListData = visListData.filter(function(x){ return String(x.id) !== String(v.id); });
@@ -2388,6 +2408,11 @@
       var rcLoading = false;
       var rcMyName = '';           // kept in page memory only, never persisted
       var rcOwnFingerprints = {};  // our own sends, so we don't react to ourselves
+      var rcOwnerKey = null;       // owner mode key (in-memory only, shared with visitor admin)
+      var rcOnlineEl = document.getElementById('rc-online');
+      var rcSubEl = document.getElementById('rc-sub');
+      var rcSubDefault = rcSubEl ? rcSubEl.textContent : '';
+      var rcOwnerNote = document.getElementById('rc-owner-note');
 
       function rcKey(e){
         if(e && e.id != null) return 'id:' + String(e.id);
@@ -2400,9 +2425,14 @@
         // served newest-first; the log reads oldest at the top, newest at the bottom
         (rcEntries || []).slice().reverse().forEach(function(e){
           var li = document.createElement('li');
-          li.className = 'rc-entry' + (e.name === 'テリー' ? ' terry' : '');
+          var isOwner = !!e.owner;
+          li.className = 'rc-entry' + (isOwner ? ' owner' : (e.name === 'テリー' ? ' terry' : ''));
           var head = document.createElement('div'); head.className = 'rc-entry-head';
           var nm = document.createElement('span'); nm.className = 'rc-entry-name'; nm.textContent = e.name || 'ゲスト';
+          if(isOwner){
+            var badge = document.createElement('span'); badge.className = 'rc-owner-badge'; badge.textContent = '本人';
+            nm.appendChild(badge);
+          }
           var tm = document.createElement('span'); tm.className = 'rc-entry-time'; tm.textContent = gbTimeText(e.ts);
           head.appendChild(nm); head.appendChild(tm);
           var msg = document.createElement('div'); msg.className = 'rc-entry-msg'; msg.textContent = e.message || '';
@@ -2502,6 +2532,10 @@
           rcLoading = false;
           if(wakeTimer) clearTimeout(wakeTimer);
           var entries = (data && data.entries) ? data.entries : [];
+          // owner presence: light the "テリー在室中" pill by the chat button for everyone
+          var ownerOnline = !!(data && data.owner_online);
+          if(rcOnlineEl) rcOnlineEl.hidden = !ownerOnline;
+          if(rcSubEl) rcSubEl.textContent = ownerOnline ? 'テリー本人が在室中だよ。本人と直接お話しできるよ。' : rcSubDefault;
           var first = rcKnownIds === null;
           var newOnes = [];
           if(!first){
@@ -2533,6 +2567,7 @@
         if(rcEntries === null){ rcRender(); rcLoad(false); }
         else { rcRender(); rcStatus.hidden = rcEntries.length > 0; rcLoad(true); }
         rcLogWrap.scrollTop = rcLogWrap.scrollHeight;
+        rcUpdatePresence();
         setTimeout(function(){
           if(!rcMyName && !rcNameIn.value.trim()) rcNameIn.focus();
           else rcMsgIn.focus();
@@ -2542,6 +2577,41 @@
         rcOpen = false;
         rcPanel.classList.remove('open');
         rcPanel.setAttribute('aria-hidden', 'true');
+        rcUpdatePresence();
+      }
+
+      /* --- owner mode: the same key as the visitor admin (typed on the
+         spot, kept in page memory only) turns this browser into Terry
+         himself. The chat name locks to テリー, posts carry the key so
+         the server stores them with owner=true, and while the panel
+         stays open a presence heartbeat (~60s) keeps the owner "in the
+         room", which also pauses the AI Terry auto-replies server-side
+         so the real Terry can talk directly. --- */
+      var rcPresenceTimer = null;
+      function rcSendPresence(){
+        if(!rcOwnerKey) return;
+        fetch(RC_API + '/presence', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + rcOwnerKey }
+        }).catch(function(){});
+      }
+      function rcUpdatePresence(){
+        if(rcPresenceTimer){ clearInterval(rcPresenceTimer); rcPresenceTimer = null; }
+        if(rcOwnerKey && rcOpen){
+          rcSendPresence();
+          rcPresenceTimer = setInterval(rcSendPresence, 60000);
+        }
+      }
+      function rcSetOwnerMode(key){
+        rcOwnerKey = key || null;
+        if(rcOwnerKey){
+          rcNameIn.value = 'テリー';
+          gbCount(rcNameIn, rcNameCount);
+          rcNameIn.readOnly = true;
+          rcNameChange.hidden = true;
+          if(rcOwnerNote) rcOwnerNote.hidden = false;
+        }
+        rcUpdatePresence();
       }
       document.getElementById('btn-chat').addEventListener('click', rcOpenPanel);
       document.getElementById('rc-close').addEventListener('click', rcClosePanel);
@@ -2559,7 +2629,8 @@
 
       rcForm.addEventListener('submit', function(ev){
         ev.preventDefault();
-        var name = (rcMyName || rcNameIn.value.trim()).slice(0, 30);
+        var asOwner = !!rcOwnerKey;
+        var name = asOwner ? 'テリー' : (rcMyName || rcNameIn.value.trim()).slice(0, 30);
         var message = rcMsgIn.value.trim().slice(0, 200);
         rcFormErr.hidden = true;
         if(!name){
@@ -2576,9 +2647,11 @@
         }
         rcSubmit.disabled = true;
         rcSubmit.textContent = '送信中…';
+        var rcHeaders = { 'Content-Type': 'application/json' };
+        if(asOwner) rcHeaders['Authorization'] = 'Bearer ' + rcOwnerKey;
         fetch(RC_API, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: rcHeaders,
           body: JSON.stringify({ name: name, message: message })
         }).then(function(r){
           if(!r.ok) throw new Error('HTTP ' + r.status);
@@ -2586,12 +2659,14 @@
         }).then(function(){
           rcSubmit.disabled = false;
           rcSubmit.textContent = '送信する';
-          // remember the name in this page only: no more re-typing
-          rcMyName = name;
-          rcNameIn.value = name;
-          gbCount(rcNameIn, rcNameCount);
-          rcNameIn.readOnly = true;
-          rcNameChange.hidden = false;
+          if(!asOwner){
+            // remember the name in this page only: no more re-typing
+            rcMyName = name;
+            rcNameIn.value = name;
+            gbCount(rcNameIn, rcNameCount);
+            rcNameIn.readOnly = true;
+            rcNameChange.hidden = false;
+          }
           rcOwnFingerprints[rcFingerprint(name, message)] = true;
           rcMsgIn.value = ''; gbCount(rcMsgIn, rcMsgCount);
           rcLoad(true); // quietly sync the log with the server's list
