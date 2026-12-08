@@ -420,7 +420,7 @@
         <button class="abtn" id="btn-jump" type="button"><span class="lb">ジャンプ</span><span class="sm">ぴょーん！</span></button>
         <button class="abtn" id="btn-dance" type="button"><span class="lb">ダンス</span><span class="sm">くるくる踊る</span></button>
         <button class="abtn" id="btn-pet" type="button"><span class="lb">なでなで</span><span class="sm">頭をなでる</span></button>
-        <button class="abtn" id="btn-sleep" type="button"><span class="lb">おやすみ</span><span class="sm">その場で眠る</span></button>
+        <button class="abtn" id="btn-sleep" type="button"><span class="lb">おやすみ</span><span class="sm">ベッドで眠る</span></button>
         <button class="abtn gb-open" type="button"><span class="lb">ゲストブック</span><span class="sm" id="gb-count-label">書き込みを残す</span></button>
       </div>
       <div id="state-line">✦ テリーのお部屋 ✦ ドラッグで見回し ／ テリーをタップでなでなで</div>
@@ -1482,12 +1482,18 @@
       ];
 
       /* ================= behavior state machine ================= */
-      var state = 'wander';           // wander | sit | sleep | dance | toTarget
+      var state = 'wander';           // wander | sit | sleep | dance | toBed | climb
       var paused = false;
       var target = new THREE.Vector3(0.6, 0, 0.9);
       var waitTime = 1.2, walkPhase = 0, stateTime = 0;
       var jumpT = -1, danceT = 0, petT = 0;
       var speedMul = reduced ? 0.55 : 1;
+      // the bed (world (-3.35,0,-2.15), length along world X, pillow toward -X):
+      // BED_SPOT is where Terry lies on the mattress, BED_SIDE where he stands to climb on
+      var BED_SPOT = new THREE.Vector3(-2.95, 0.55, -2.15);
+      var BED_SIDE = new THREE.Vector3(-2.95, 0, -1.02);
+      var inBed = false;
+      var bedAnim = null; // {t, dur, from, to, fromRot, toRot, after:'sleep'|'wake', pending}
 
       function pickTarget(){
         // occasionally head for the toy ball or the bowl
@@ -1498,9 +1504,17 @@
         return 'walk';
       }
       function setState(s){
+        if(bedAnim) return; // mid hop on/off the bed: land first, then take the new state
+        if(inBed && s !== 'sleep'){
+          // hop down off the bed first, then carry on with the requested state
+          bedAnim = { t:0, dur:0.85, from:terry.position.clone(), to:BED_SIDE.clone(), fromRot:terry.rotation.y, toRot:0, after:'wake', pending:s };
+          state = 'climb'; stateTime = 0;
+          document.querySelectorAll('.abtn').forEach(function(b){ b.classList.remove('on'); });
+          return;
+        }
         state = s; stateTime = 0;
         document.querySelectorAll('.abtn').forEach(function(b){ b.classList.remove('on'); });
-        var map = { wander:'btn-wander', sit:'btn-sit', sleep:'btn-sleep', dance:'btn-dance' };
+        var map = { wander:'btn-wander', sit:'btn-sit', sleep:'btn-sleep', dance:'btn-dance', toBed:'btn-sleep', climb:'btn-sleep' };
         if(map[s]) document.getElementById(map[s]).classList.add('on');
       }
 
@@ -1524,6 +1538,8 @@
         setState('sit'); say('おすわり、上手でしょ？', 'テリーはおすわり中');
       });
       document.getElementById('btn-jump').addEventListener('click', function(){
+        if(bedAnim) return;
+        if(inBed){ setState('wander'); waitTime = 0; say('はーい、起きたよ！', 'テリーは起きた'); return; }
         if(jumpT < 0) jumpT = 0;
         say('ぴょーん！', 'テリーがジャンプした');
       });
@@ -1531,14 +1547,18 @@
         setState('dance'); danceT = 0; say('音楽に合わせて ダンス♪', 'テリーはダンス中');
       });
       document.getElementById('btn-sleep').addEventListener('click', function(){
-        setState('sleep'); say('おやすみなさい… すやぁ', 'テリーは眠っている');
+        if(bedAnim || state === 'toBed') return;
+        if(state === 'sleep' && inBed){ say('すやぁ… いい夢見てる', 'テリーはベッドで眠っている'); return; }
+        setState('toBed');
+        say('ベッドでおやすみするね〜', 'テリーはベッドへ向かっている');
       });
       document.getElementById('btn-pet').addEventListener('click', doPet);
       function doPet(){
         petT = 1.6;
+        var hp = new THREE.Vector3(); headG.getWorldPosition(hp);
         hearts.forEach(function(h, i){
           h.visible = true;
-          h.position.copy(terry.position).add(new THREE.Vector3((Math.random()-0.5)*0.5, 1.62 + i*0.06, (Math.random()-0.5)*0.3));
+          h.position.copy(hp).add(new THREE.Vector3((Math.random()-0.5)*0.5, 0.22 + i*0.06, (Math.random()-0.5)*0.3));
           h.material.opacity = 1; h.userData.vy = 0.35 + Math.random()*0.3; h.userData.life = 1.4 + i*0.15;
         });
         say(['なでなで、うれしい！','わーい、もっとなでて〜','えへへ、くすぐったい','ふわふわ、気持ちいい〜'][Math.floor(Math.random()*4)], 'テリーはなでられてご機嫌');
@@ -1652,6 +1672,28 @@
 
         stateTime += dt;
 
+        /* --- hopping on / off the bed --- */
+        if(bedAnim){
+          bedAnim.t += dt / bedAnim.dur;
+          var bt = Math.min(1, bedAnim.t);
+          var be = ease(bt);
+          terry.position.lerpVectors(bedAnim.from, bedAnim.to, be);
+          terry.position.y = bedAnim.from.y + (bedAnim.to.y - bedAnim.from.y) * be + Math.sin(bt * Math.PI) * 0.16;
+          terry.rotation.y = lerpAngle(bedAnim.fromRot, bedAnim.toRot, be);
+          if(bt >= 1){
+            var bAfter = bedAnim.after, bPending = bedAnim.pending;
+            bedAnim = null;
+            if(bAfter === 'sleep'){
+              inBed = true;
+              setState('sleep');
+              say('おやすみなさい… すやぁ', 'テリーはベッドで眠っている', 3.5);
+            } else {
+              inBed = false;
+              setState(bPending || 'wander');
+            }
+          }
+        }
+
         /* --- behavior --- */
         var moving = 0;
         if(state === 'wander'){
@@ -1677,6 +1719,23 @@
               terry.position.z += Math.cos(terry.rotation.y) * sp * dt;
               moving = 1; walkPhase += dt * 9 * speedMul;
             }
+          }
+        }
+
+        /* --- walk to the bed, then climb on --- */
+        if(state === 'toBed'){
+          var bdx = BED_SIDE.x - terry.position.x, bdz = BED_SIDE.z - terry.position.z;
+          var bdist = Math.hypot(bdx, bdz);
+          if(bdist < 0.14){
+            bedAnim = { t:0, dur:0.9, from:terry.position.clone(), to:BED_SPOT.clone(), fromRot:terry.rotation.y, toRot:0, after:'sleep' };
+            state = 'climb'; stateTime = 0;
+          } else {
+            var bwant = Math.atan2(bdx, bdz);
+            terry.rotation.y = lerpAngle(terry.rotation.y, bwant, Math.min(1, dt*7));
+            var bsp = 1.05 * speedMul;
+            terry.position.x += Math.sin(terry.rotation.y) * bsp * dt;
+            terry.position.z += Math.cos(terry.rotation.y) * bsp * dt;
+            moving = 1; walkPhase += dt * 9 * speedMul;
           }
         }
 
@@ -1761,7 +1820,9 @@
           if(state !== 'sleep'){ z.visible = false; return; }
           z.visible = true;
           var ph = ((t * 0.45 + i/3) % 1);
-          z.position.copy(terry.position).add(new THREE.Vector3(0.5 + ph*0.3, 0.65 + ph*0.7, 0.1));
+          // in bed his head lies toward -X (by the pillow), so the Zzz rise from there
+          var zx = inBed ? -0.95 : 0.5, zy = inBed ? 0.5 : 0.65;
+          z.position.copy(terry.position).add(new THREE.Vector3(zx + ph*0.3, zy + ph*0.7, 0.1));
           z.material.opacity = Math.sin(ph * Math.PI) * 0.95;
           var zs = 0.16 + ph*0.2; z.scale.set(zs, zs, 1);
         });
