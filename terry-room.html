@@ -403,10 +403,10 @@
     <div id="err"></div>
 
     <div id="topbar">
-      <div class="chip"><span class="dot"></span><span id="clock-chip">✦ テリーの豪華なお部屋 ✦</span></div>
+      <div class="chip"><span class="dot"></span><span id="clock-chip">✦ インスタでリアルタイムチャット ✦ テリーの部屋</span></div>
       <div id="topbtns">
         <button class="tbtn" id="btn-follow" type="button">カメラ追尾</button>
-        <button class="tbtn" id="btn-chat" type="button">💬 チャット<span class="gb-newdot" id="rc-newdot"></span><span id="rc-online" hidden>テリー在室中</span></button>
+        <button class="tbtn" id="btn-chat" type="button">💬 リアルタイムチャット<span class="gb-newdot" id="rc-newdot"></span><span id="rc-online" hidden>テリー在室中</span></button>
         <button class="tbtn gb-open" type="button">📖 ゲストブック<span class="gb-newdot" id="gb-newdot"></span></button>
         <button class="tbtn" id="btn-daynight" type="button">🌙 夜にする</button>
       </div>
@@ -424,14 +424,14 @@
         <button class="abtn" id="btn-feed" type="button"><span class="lb">ごはん</span><span class="sm">金の皿でごはんを食べる</span></button>
         <button class="abtn gb-open" type="button"><span class="lb">ゲストブック</span><span class="sm" id="gb-count-label">書き込みを残す</span></button>
       </div>
-      <div id="state-line">✦ テリーのお部屋 ✦ ドラッグで見回し ／ テリーをタップでなでなで</div>
+      <div id="state-line">✦ インスタを通してテリーとリアルタイムチャット ✦ ドラッグで見回し ／ テリーをタップでなでなで</div>
     </div>
 
     <aside id="rc-panel" aria-hidden="true" aria-label="ルームチャット">
       <div id="rc-head">
         <div>
-          <div id="rc-title">💬 ルームチャット</div>
-          <div id="rc-sub">部屋に来ているみんなと、テリーとお話しできるよ。</div>
+          <div id="rc-title">💬 リアルタイムチャット</div>
+          <div id="rc-sub">インスタを通して、テリーとリアルタイムでチャットできるよ。部屋に来ているみんなともお話しできるよ。</div>
         </div>
         <button id="rc-close" type="button" aria-label="チャットを閉じる">✕</button>
       </div>
@@ -2666,7 +2666,7 @@
           // owner presence: light the "テリー在室中" pill by the chat button for everyone
           var ownerOnline = !!(data && data.owner_online);
           if(rcOnlineEl) rcOnlineEl.hidden = !ownerOnline;
-          if(rcSubEl) rcSubEl.textContent = ownerOnline ? 'テリー本人が在室中だよ。本人と直接お話しできるよ。' : rcSubDefault;
+          if(rcSubEl) rcSubEl.textContent = ownerOnline ? 'インスタを通してテリー本人がリアルタイム対応中だよ。本人と直接チャットできるよ。' : rcSubDefault;
           var first = rcKnownIds === null;
           var newOnes = [];
           if(!first){
@@ -2838,7 +2838,7 @@
 
       animate();
 
-      setTimeout(function(){ say('おーい！ボク、テリーだよ✨ ゴージャスなお部屋へようこそ👑 ゲストブックにも書き込んでいってね', 'テリーの超豪華なお部屋', 3.6); }, 600);
+      setTimeout(function(){ say('おーい！ボク、テリーだよ✨ インスタを通してリアルタイムチャットできるお部屋へようこそ！チャットで話しかけてね', 'インスタでリアルタイムチャット', 3.6); }, 600);
     })();
     </script>
   </body>
