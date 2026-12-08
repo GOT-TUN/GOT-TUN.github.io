@@ -359,6 +359,89 @@
       #rc-submit:disabled{opacity:.55;cursor:wait}
       #rc-note{margin:0;font-size:11px;color:rgba(230,213,168,.65);text-align:center;font-weight:600}
 
+      /* ---------- lobby （広場）: cross-room side panel, same pattern as room chat ---------- */
+      #lb-panel{
+        position:fixed;top:0;right:0;bottom:0;z-index:40;
+        width:min(380px,94vw);display:flex;flex-direction:column;
+        background:linear-gradient(180deg,#2b1d0b,#1d1307);border-left:1px solid var(--gold);
+        box-shadow:-18px 0 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(246,226,122,.25);
+        color:var(--ink);
+        transform:translateX(106%);transition:transform .3s ease;
+        padding-top:env(safe-area-inset-top);
+      }
+      #lb-panel.open{transform:none}
+      #lb-head{
+        display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+        padding:14px 16px 10px;border-bottom:1px solid rgba(212,175,55,.35);
+      }
+      #lb-title{font-size:19px;font-weight:800;letter-spacing:.03em;color:var(--gold-light)}
+      #lb-sub{font-size:12.5px;color:var(--ink-dim);margin-top:3px;line-height:1.5;font-weight:600}
+      #lb-close{
+        flex:0 0 auto;width:38px;height:38px;border-radius:50%;cursor:pointer;
+        background:var(--btn);border:1px solid var(--panel-line);color:var(--gold-light);
+        font-size:16px;font-weight:800;line-height:1;
+      }
+      #lb-close:active{transform:scale(.94)}
+      #lb-log-wrap{flex:1 1 auto;overflow-y:auto;padding:6px 16px 12px;touch-action:pan-y;-webkit-overflow-scrolling:touch;min-height:80px}
+      #lb-status{padding:14px 4px;font-size:13.5px;line-height:1.7;color:var(--ink-dim);font-weight:600;text-align:center}
+      #lb-status[hidden]{display:none}
+      #lb-status .gb-retry{
+        margin-top:10px;min-height:40px;padding:8px 18px;border-radius:999px;cursor:pointer;
+        background:var(--btn-on);color:var(--accent-ink);border:none;font:inherit;font-size:13.5px;font-weight:800;
+      }
+      #lb-list{list-style:none;margin:0;padding:0}
+      .lb-entry{padding:9px 2px;border-bottom:1px dashed rgba(212,175,55,.28)}
+      .lb-entry:last-child{border-bottom:none}
+      .lb-entry-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+      .lb-entry-name{font-size:14px;font-weight:800;color:var(--gold-light);overflow-wrap:anywhere}
+      .lb-entry-ig{
+        margin-left:7px;font-size:12.5px;font-weight:700;color:#8ec9ff;text-decoration:none;overflow-wrap:anywhere;
+      }
+      .lb-entry-ig:active{opacity:.7}
+      .lb-entry-time{flex:0 0 auto;font-size:11px;color:var(--ink-dim);font-weight:600}
+      .lb-entry-msg{font-size:14.5px;line-height:1.6;margin-top:2px;overflow-wrap:anywhere;white-space:pre-wrap}
+      .lb-entry.owner{background:rgba(255,215,0,.13);border-radius:8px;padding-left:8px;padding-right:8px}
+      .lb-entry.owner .lb-entry-name{color:#f6e27a}
+      #lb-owner-note{
+        font-size:12.5px;line-height:1.55;color:var(--gold-light);font-weight:700;
+        background:rgba(255,215,0,.10);border:1px solid rgba(212,175,55,.45);border-radius:9px;padding:8px 11px;
+      }
+      #lb-owner-note[hidden]{display:none}
+      #lb-form{
+        border-top:1px solid rgba(212,175,55,.35);padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+        background:rgba(0,0,0,.22);display:flex;flex-direction:column;gap:9px;
+      }
+      #lb-form label{font-size:12.5px;font-weight:800;color:var(--ink-dim);letter-spacing:.03em;display:block}
+      #lb-name-row{display:flex;gap:8px;align-items:flex-end}
+      #lb-name-row label{flex:1 1 auto}
+      #lb-name-change{
+        flex:0 0 auto;min-height:42px;padding:8px 13px;border-radius:9px;cursor:pointer;
+        background:var(--btn);border:1px solid var(--panel-line);color:var(--gold-light);
+        font:inherit;font-size:12.5px;font-weight:800;
+      }
+      #lb-name-change:active{transform:scale(.95)}
+      #lb-name,#lb-ig,#lb-message{
+        width:100%;margin-top:5px;padding:10px 12px;border-radius:9px;
+        background:#fffdf6;border:1px solid rgba(212,175,55,.5);color:#2c2417;
+        font:inherit;font-size:15px;font-weight:600;user-select:text;-webkit-user-select:text;touch-action:manipulation;
+      }
+      #lb-name[readonly],#lb-ig[readonly]{background:#efe6cf;color:#6b5a34}
+      #lb-message{resize:vertical;min-height:48px;line-height:1.55}
+      #lb-name:focus,#lb-ig:focus,#lb-message:focus{outline:2px solid var(--gold);outline-offset:1px}
+      #lb-form-err{
+        font-size:13px;line-height:1.55;color:#ffb4a2;background:rgba(120,30,18,.35);
+        border:1px solid rgba(255,150,120,.4);border-radius:9px;padding:8px 11px;font-weight:600;
+      }
+      #lb-form-err[hidden]{display:none}
+      #lb-submit{
+        min-height:48px;border-radius:10px;cursor:pointer;border:none;
+        background:var(--btn-on);color:var(--accent-ink);font:inherit;font-size:15.5px;font-weight:800;letter-spacing:.03em;
+        box-shadow:0 4px 14px rgba(0,0,0,.35);
+      }
+      #lb-submit:active{transform:scale(.98)}
+      #lb-submit:disabled{opacity:.55;cursor:wait}
+      #lb-note{margin:0;font-size:11px;color:rgba(230,213,168,.65);text-align:center;font-weight:600}
+
       /* speech bubble above a visiting character's stand */
       .vbubble{
         position:fixed;left:0;top:0;z-index:5;pointer-events:none;
@@ -407,6 +490,7 @@
       <div id="topbtns">
         <button class="tbtn" id="btn-follow" type="button">カメラ追尾</button>
         <button class="tbtn" id="btn-chat" type="button">💬 リアルタイムチャット<span class="gb-newdot" id="rc-newdot"></span><span id="rc-online" hidden>テリー在室中</span></button>
+        <button class="tbtn" id="btn-lobby" type="button">🌐 広場<span class="gb-newdot" id="lb-newdot"></span></button>
         <button class="tbtn gb-open" type="button">📖 ゲストブック<span class="gb-newdot" id="gb-newdot"></span></button>
         <button class="tbtn" id="btn-daynight" type="button">🌙 夜にする</button>
       </div>
@@ -453,6 +537,38 @@
         <div id="rc-owner-note" hidden>👑 テリー本人として参加中です（お名前は「テリー」に固定）。この間、AIテリーの自動返信はお休みするので、本人と直接お話しできます。</div>
         <button id="rc-submit" type="submit">送信する</button>
         <p id="rc-note">発言は部屋に来ているみんなに見えます。個人情報は書かないでね。</p>
+      </form>
+    </aside>
+
+    <aside id="lb-panel" aria-hidden="true" aria-label="広場">
+      <div id="lb-head">
+        <div>
+          <div id="lb-title">🌐 広場</div>
+          <div id="lb-sub">ここは、部屋を持った人同士が集まる広場だよ。InstagramのIDを名乗って参加してね。名前の横のハンドル（@ID）をタップすると、その人のInstagramプロフィールへ飛べるよ。</div>
+        </div>
+        <button id="lb-close" type="button" aria-label="広場を閉じる">✕</button>
+      </div>
+      <div id="lb-log-wrap">
+        <div id="lb-status" hidden></div>
+        <ul id="lb-list"></ul>
+      </div>
+      <form id="lb-form" novalidate>
+        <div id="lb-name-row">
+          <label>部屋の名前<span class="gb-count" id="lb-name-count">0 / 30</span>
+            <input id="lb-name" type="text" maxlength="30" placeholder="例：はなこの部屋" />
+          </label>
+          <button id="lb-name-change" type="button" hidden>変更</button>
+        </div>
+        <label>Instagram ID<span class="gb-count" id="lb-ig-count">0 / 30</span>
+          <input id="lb-ig" type="text" maxlength="30" autocomplete="off" placeholder="例：hanako_room" />
+        </label>
+        <label>メッセージ<span class="gb-count" id="lb-msg-count">0 / 200</span>
+          <textarea id="lb-message" maxlength="200" rows="2" placeholder="例：みんなの部屋にも遊びに行くね！"></textarea>
+        </label>
+        <div id="lb-form-err" hidden></div>
+        <div id="lb-owner-note" hidden>👑 テリー本人として参加中です（お名前は「テリー」に固定）。</div>
+        <button id="lb-submit" type="submit">送信する</button>
+        <p id="lb-note">発言は広場に来ているみんなに見えます。個人情報は書かないでね。</p>
       </form>
     </aside>
 
@@ -2743,6 +2859,7 @@
           if(rcOwnerNote) rcOwnerNote.hidden = false;
         }
         rcUpdatePresence();
+        lbSetOwnerMode(key);
       }
       document.getElementById('btn-chat').addEventListener('click', rcOpenPanel);
       document.getElementById('rc-close').addEventListener('click', rcClosePanel);
@@ -2815,6 +2932,266 @@
          only lines that arrive afterwards get bubbles and the dot */
       setTimeout(function(){ rcLoad(true); }, 2400);
 
+      /* ================= LOBBY （広場） =================
+         People who have a room of their own gather here: a shared
+         cross-room chat through GET/POST /v1/lobby on the same
+         OpenJarvis server. Entries come back in chronological order
+         ({id, name, ig, text, ts}, owner posts flagged owner:true).
+         The panel follows the room chat's rules exactly: a right-side
+         panel, ~15s polling while open, the shared 75s check while
+         closed with a new-arrival dot on the 広場 button. Joining is
+         by room name + Instagram ID; the @handle renders as a link to
+         https://www.instagram.com/<handle>. The room name and IG ID
+         are kept in page memory only (never persisted), so later
+         sends need no re-typing. Owner mode rides the same admin key
+         as the room chat: with the key set, posts carry
+         Authorization: Bearer <key>, the server pins the name to
+         テリー with owner:true, and the entry shows a 本人 badge.
+         Entries render with textContent only, exactly like the
+         guestbook (the IG link's href is built from the sanitized
+         handle). */
+      var LB_API = 'https://openjarvis-server-4f8a.onrender.com/v1/lobby';
+      var lbPanel = document.getElementById('lb-panel');
+      var lbLogWrap = document.getElementById('lb-log-wrap');
+      var lbList = document.getElementById('lb-list');
+      var lbStatus = document.getElementById('lb-status');
+      var lbForm = document.getElementById('lb-form');
+      var lbNameIn = document.getElementById('lb-name');
+      var lbIgIn = document.getElementById('lb-ig');
+      var lbMsgIn = document.getElementById('lb-message');
+      var lbSubmit = document.getElementById('lb-submit');
+      var lbFormErr = document.getElementById('lb-form-err');
+      var lbNewDot = document.getElementById('lb-newdot');
+      var lbNameChange = document.getElementById('lb-name-change');
+      var lbOwnerNote = document.getElementById('lb-owner-note');
+      var lbNameCount = document.getElementById('lb-name-count');
+      var lbIgCount = document.getElementById('lb-ig-count');
+      var lbMsgCount = document.getElementById('lb-msg-count');
+      var lbOpen = false;
+      var lbEntries = null;        // null = never loaded (chronological, as served)
+      var lbKnownIds = null;       // null until the first successful load (baseline)
+      var lbLoading = false;
+      var lbMyName = '';           // kept in page memory only, never persisted
+      var lbMyIg = '';             // kept in page memory only, never persisted
+      var lbOwnerKey = null;       // owner mode key (in-memory only, shared with room chat)
+
+      function lbKey(e){
+        if(e && e.id != null) return 'id:' + String(e.id);
+        return (e && e.name != null ? String(e.name) : '') + '|' + (e && e.ts != null ? String(e.ts) : '') + '|' + (e && e.text != null ? String(e.text) : '');
+      }
+      function lbHandle(ig){
+        return String(ig == null ? '' : ig).replace(/^@+/, '').trim();
+      }
+      function lbRender(){
+        var nearBottom = !lbLogWrap || (lbLogWrap.scrollHeight - lbLogWrap.scrollTop - lbLogWrap.clientHeight < 90);
+        while(lbList.firstChild) lbList.removeChild(lbList.firstChild);
+        // served in chronological order: oldest at the top, newest at the bottom
+        (lbEntries || []).forEach(function(e){
+          var li = document.createElement('li');
+          var isOwner = !!e.owner;
+          li.className = 'lb-entry' + (isOwner ? ' owner' : '');
+          var head = document.createElement('div'); head.className = 'lb-entry-head';
+          var left = document.createElement('span');
+          var nm = document.createElement('span'); nm.className = 'lb-entry-name'; nm.textContent = e.name || 'ゲスト';
+          left.appendChild(nm);
+          if(isOwner){
+            var badge = document.createElement('span'); badge.className = 'rc-owner-badge'; badge.textContent = '本人';
+            left.appendChild(badge);
+          }
+          var handle = lbHandle(e.ig);
+          if(handle){
+            var a = document.createElement('a');
+            a.className = 'lb-entry-ig';
+            a.href = 'https://www.instagram.com/' + encodeURIComponent(handle);
+            a.target = '_blank'; a.rel = 'noopener';
+            a.textContent = '@' + handle;
+            left.appendChild(a);
+          }
+          var tm = document.createElement('span'); tm.className = 'lb-entry-time'; tm.textContent = gbTimeText(e.ts);
+          head.appendChild(left); head.appendChild(tm);
+          var msg = document.createElement('div'); msg.className = 'lb-entry-msg'; msg.textContent = e.text || '';
+          li.appendChild(head); li.appendChild(msg);
+          lbList.appendChild(li);
+        });
+        if(lbOpen && nearBottom) lbLogWrap.scrollTop = lbLogWrap.scrollHeight;
+      }
+      function lbShowStatus(html, withRetry){
+        lbStatus.hidden = false;
+        lbStatus.innerHTML = '';
+        var span = document.createElement('span'); span.innerHTML = html;
+        lbStatus.appendChild(span);
+        if(withRetry){
+          lbStatus.appendChild(document.createElement('br'));
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'gb-retry'; b.textContent = 'もう一度試す';
+          b.addEventListener('click', function(){ lbLoad(false); });
+          lbStatus.appendChild(b);
+        }
+      }
+      function lbFetch(timeoutMs){
+        if(window.AbortController){
+          var ctl = new AbortController();
+          var timer = setTimeout(function(){ try{ ctl.abort(); }catch(_){} }, timeoutMs);
+          return fetch(LB_API, { signal: ctl.signal }).then(function(r){
+            clearTimeout(timer);
+            if(!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          }, function(err){ clearTimeout(timer); throw err; });
+        }
+        return fetch(LB_API).then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+      }
+      function lbLoad(silent){
+        if(lbLoading) return;
+        lbLoading = true;
+        var wakeTimer = null;
+        if(!silent){
+          lbShowStatus('<span class="gb-spin"></span>読み込み中…', false);
+          wakeTimer = setTimeout(function(){
+            if(lbLoading && lbOpen) lbShowStatus('<span class="gb-spin"></span>サーバーが起きているところです…<br>眠っていると起きるまで約1分かかることがあります。そのまま待ってね。', false);
+          }, 15000);
+        }
+        lbFetch(100000).then(function(data){
+          lbLoading = false;
+          if(wakeTimer) clearTimeout(wakeTimer);
+          var entries = (data && data.entries) ? data.entries : [];
+          var first = lbKnownIds === null;
+          var hasNew = false;
+          if(!first){
+            entries.forEach(function(e){ if(!lbKnownIds[lbKey(e)]) hasNew = true; });
+          }
+          if(lbKnownIds === null) lbKnownIds = {};
+          entries.forEach(function(e){ lbKnownIds[lbKey(e)] = true; });
+          lbEntries = entries;
+          lbRender();
+          if(lbOpen){
+            if(entries.length){ lbStatus.hidden = true; }
+            else lbShowStatus('まだ広場には誰もいません。最初のひとことをどうぞ！', false);
+          } else if(hasNew && lbNewDot){
+            lbNewDot.classList.add('show');
+          }
+        }).catch(function(){
+          lbLoading = false;
+          if(wakeTimer) clearTimeout(wakeTimer);
+          if(!silent && lbOpen){
+            lbShowStatus('読み込めませんでした。サーバーが起きている途中かもしれません。<br>少し待ってから、もう一度試してみてね。', true);
+          }
+        });
+      }
+      function lbOpenPanel(){
+        if(rcOpen) rcClosePanel();
+        lbOpen = true;
+        lbPanel.classList.add('open');
+        lbPanel.setAttribute('aria-hidden', 'false');
+        if(lbNewDot) lbNewDot.classList.remove('show');
+        if(lbEntries === null){ lbRender(); lbLoad(false); }
+        else { lbRender(); lbStatus.hidden = lbEntries.length > 0; lbLoad(true); }
+        lbLogWrap.scrollTop = lbLogWrap.scrollHeight;
+        setTimeout(function(){
+          if(!lbOwnerKey && !lbMyName && !lbNameIn.value.trim()) lbNameIn.focus();
+          else lbMsgIn.focus();
+        }, 320);
+      }
+      function lbClosePanel(){
+        lbOpen = false;
+        lbPanel.classList.remove('open');
+        lbPanel.setAttribute('aria-hidden', 'true');
+      }
+      /* owner mode: the same admin key as the room chat (typed on the
+         spot, kept in page memory only). With the key set, the lobby
+         name locks to テリー and posts carry the key so the server
+         stores them with owner=true. */
+      function lbSetOwnerMode(key){
+        lbOwnerKey = key || null;
+        if(lbOwnerKey){
+          lbNameIn.value = 'テリー';
+          gbCount(lbNameIn, lbNameCount);
+          lbNameIn.readOnly = true;
+          lbNameChange.hidden = true;
+          if(lbOwnerNote) lbOwnerNote.hidden = false;
+        }
+      }
+      document.getElementById('btn-lobby').addEventListener('click', lbOpenPanel);
+      document.getElementById('lb-close').addEventListener('click', lbClosePanel);
+      document.getElementById('btn-chat').addEventListener('click', function(){ if(lbOpen) lbClosePanel(); });
+      document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && lbOpen) lbClosePanel(); });
+
+      lbNameIn.addEventListener('input', function(){ gbCount(lbNameIn, lbNameCount); });
+      lbIgIn.addEventListener('input', function(){ gbCount(lbIgIn, lbIgCount); });
+      lbMsgIn.addEventListener('input', function(){ gbCount(lbMsgIn, lbMsgCount); });
+      lbNameChange.addEventListener('click', function(){
+        lbNameIn.readOnly = false;
+        lbIgIn.readOnly = false;
+        lbNameChange.hidden = true;
+        lbNameIn.focus();
+      });
+
+      lbForm.addEventListener('submit', function(ev){
+        ev.preventDefault();
+        var asOwner = !!lbOwnerKey;
+        var name = asOwner ? 'テリー' : (lbMyName || lbNameIn.value.trim()).slice(0, 30);
+        var ig = lbHandle(lbMyIg || lbIgIn.value).slice(0, 30);
+        var text = lbMsgIn.value.trim().slice(0, 200);
+        lbFormErr.hidden = true;
+        if(!name){
+          lbFormErr.textContent = '最初に部屋の名前を教えてね。次からは入力しなくて大丈夫だよ。';
+          lbFormErr.hidden = false;
+          lbNameIn.focus();
+          return;
+        }
+        if(!ig){
+          lbFormErr.textContent = 'Instagram IDを教えてね。広場ではIDを名乗って参加するよ。';
+          lbFormErr.hidden = false;
+          lbIgIn.focus();
+          return;
+        }
+        if(!text){
+          lbFormErr.textContent = 'メッセージを書いてね。';
+          lbFormErr.hidden = false;
+          lbMsgIn.focus();
+          return;
+        }
+        lbSubmit.disabled = true;
+        lbSubmit.textContent = '送信中…';
+        var lbHeaders = { 'Content-Type': 'application/json' };
+        if(asOwner) lbHeaders['Authorization'] = 'Bearer ' + lbOwnerKey;
+        fetch(LB_API, {
+          method: 'POST',
+          headers: lbHeaders,
+          body: JSON.stringify({ name: name, ig: ig, text: text })
+        }).then(function(r){
+          if(!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json().catch(function(){ return null; });
+        }).then(function(){
+          lbSubmit.disabled = false;
+          lbSubmit.textContent = '送信する';
+          // remember name + IG in this page only: no more re-typing
+          lbMyName = name;
+          lbMyIg = ig;
+          if(!asOwner){
+            lbNameIn.value = name;
+            gbCount(lbNameIn, lbNameCount);
+            lbNameIn.readOnly = true;
+          }
+          lbIgIn.value = ig;
+          gbCount(lbIgIn, lbIgCount);
+          lbIgIn.readOnly = true;
+          lbNameChange.hidden = asOwner; // in owner mode the name stays locked to テリー
+          lbMsgIn.value = ''; gbCount(lbMsgIn, lbMsgCount);
+          lbLoad(true); // quietly sync the log with the server's list
+        }).catch(function(){
+          lbSubmit.disabled = false;
+          lbSubmit.textContent = '送信する';
+          lbFormErr.textContent = '送れませんでした。サーバーが起きている途中かもしれません。少し待ってからもう一度試してみてね。';
+          lbFormErr.hidden = false;
+        });
+      });
+
+      /* while the panel is open, keep the plaza fresh */
+      setInterval(function(){ if(lbOpen) lbLoad(true); }, 15000);
+      /* first silent load: warms the server and sets the baseline, so
+         only lines that arrive afterwards light the dot */
+      setTimeout(function(){ lbLoad(true); }, 3400);
+
       /* first load: stand up whoever is already visiting */
       setTimeout(function(){ visLoad(false); }, 2600);
 
@@ -2834,7 +3211,7 @@
       /* first silent load (warms the server + sets the baseline), then a
          gentle poll so Terry can greet new guests while the room is open */
       setTimeout(function(){ gbLoad(true); }, 1500);
-      setInterval(function(){ if(!gbOpen) gbLoad(true); visLoad(true); if(!rcOpen) rcLoad(true); }, 75000);
+      setInterval(function(){ if(!gbOpen) gbLoad(true); visLoad(true); if(!rcOpen) rcLoad(true); if(!lbOpen) lbLoad(true); }, 75000);
 
       animate();
 
