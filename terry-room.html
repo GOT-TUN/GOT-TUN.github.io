@@ -421,6 +421,7 @@
         <button class="abtn" id="btn-dance" type="button"><span class="lb">ダンス</span><span class="sm">くるくる踊る</span></button>
         <button class="abtn" id="btn-pet" type="button"><span class="lb">なでなで</span><span class="sm">頭をなでる</span></button>
         <button class="abtn" id="btn-sleep" type="button"><span class="lb">おやすみ</span><span class="sm">ベッドで眠る</span></button>
+        <button class="abtn" id="btn-feed" type="button"><span class="lb">ごはん</span><span class="sm">金の皿でごはんを食べる</span></button>
         <button class="abtn gb-open" type="button"><span class="lb">ゲストブック</span><span class="sm" id="gb-count-label">書き込みを残す</span></button>
       </div>
       <div id="state-line">✦ テリーのお部屋 ✦ ドラッグで見回し ／ テリーをタップでなでなで</div>
@@ -1158,7 +1159,18 @@
       var bowl = new THREE.Group(); bowl.position.set(1.7, 0, 2.1); room.add(bowl);
       var bowlMesh = cyl(0.2, 0.13, 0.12, GOLD, 0.2); bowlMesh.material = new THREE.MeshStandardMaterial({color:GOLD, roughness:0.18, metalness:0.9}); bowlMesh.position.y = 0.06; bowl.add(bowlMesh);
       var bowlRim = new THREE.Mesh(new THREE.TorusGeometry(0.2,0.018,8,28), new THREE.MeshStandardMaterial({color:0xf6e27a, roughness:0.2, metalness:0.9})); bowlRim.rotation.x=Math.PI/2; bowlRim.position.y=0.12; bowl.add(bowlRim);
-      var kibble = ball(0.15, 0x9c6b3f, 1); kibble.position.y = 0.1; kibble.scale.y = 0.45; bowl.add(kibble);
+      // the food itself: a mound of brown granules that only appears when
+      // Terry is fed, then shrinks away as he eats (bowl starts empty)
+      var kibble = new THREE.Group(); kibble.position.y = 0.02; bowl.add(kibble);
+      var foodMound = ball(0.15, 0x9c6b3f, 1); foodMound.position.y = 0.07; foodMound.scale.y = 0.5; kibble.add(foodMound);
+      var granuleCols = [0x7d5228, 0x9c6b3f, 0xb0824f, 0x8a5a30];
+      for(var gi=0; gi<14; gi++){
+        var granule = ball(0.032, granuleCols[gi % granuleCols.length], 1);
+        var gAng = Math.random()*Math.PI*2, gRad = Math.random()*0.09;
+        granule.position.set(Math.cos(gAng)*gRad, 0.115 + Math.random()*0.035, Math.sin(gAng)*gRad);
+        kibble.add(granule);
+      }
+      kibble.visible = false;
 
       var toyBall = new THREE.Group(); toyBall.position.set(1.15, 0.16, 1.35); room.add(toyBall);
       var tbCore = ball(0.16, 0xffffff, 0.5); toyBall.add(tbCore);
@@ -1482,11 +1494,15 @@
       ];
 
       /* ================= behavior state machine ================= */
-      var state = 'wander';           // wander | sit | sleep | dance | toBed | climb
+      var state = 'wander';           // wander | sit | sleep | dance | toBed | climb | toBowl | eat
       var paused = false;
       var target = new THREE.Vector3(0.6, 0, 0.9);
       var waitTime = 1.2, walkPhase = 0, stateTime = 0;
       var jumpT = -1, danceT = 0, petT = 0;
+      // feeding: BOWL_SPOT is where Terry stands to eat from the gold bowl
+      var BOWL_SPOT = new THREE.Vector3(bowl.position.x - 0.48, 0, bowl.position.z);
+      var eatT = 0, eatStage = 0, foodLevel = 0;
+      var EAT_DUR = 6.5;
       var speedMul = reduced ? 0.55 : 1;
       // the bed (world (-3.35,0,-2.15), length along world X, pillow toward -X):
       // BED_SPOT is where Terry lies on the mattress, BED_SIDE where he stands to climb on
@@ -1514,7 +1530,7 @@
         }
         state = s; stateTime = 0;
         document.querySelectorAll('.abtn').forEach(function(b){ b.classList.remove('on'); });
-        var map = { wander:'btn-wander', sit:'btn-sit', sleep:'btn-sleep', dance:'btn-dance', toBed:'btn-sleep', climb:'btn-sleep' };
+        var map = { wander:'btn-wander', sit:'btn-sit', sleep:'btn-sleep', dance:'btn-dance', toBed:'btn-sleep', climb:'btn-sleep', toBowl:'btn-feed', eat:'btn-feed' };
         if(map[s]) document.getElementById(map[s]).classList.add('on');
       }
 
@@ -1551,6 +1567,17 @@
         if(state === 'sleep' && inBed){ say('すやぁ… いい夢見てる', 'テリーはベッドで眠っている'); return; }
         setState('toBed');
         say('ベッドでおやすみするね〜', 'テリーはベッドへ向かっている');
+      });
+      document.getElementById('btn-feed').addEventListener('click', function(){
+        if(bedAnim || state === 'toBowl' || state === 'eat') return;
+        if(state === 'sleep' && inBed){
+          // same as the other buttons: hop down off the bed first, then head for the bowl
+          setState('toBowl');
+          say('ごはん！？起きる起きる！', 'テリーはごはんに目覚めた');
+          return;
+        }
+        setState('toBowl');
+        say('ごはんだ！金の皿へGO！', 'テリーはごはん皿へ向かっている');
       });
       document.getElementById('btn-pet').addEventListener('click', doPet);
       function doPet(){
@@ -1662,7 +1689,7 @@
       function ease(t){ return t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2)/2; }
 
       // pose targets
-      var pose = { bodyY:0, bodyPitch:0, bodyRoll:0, headPitch:0, headRoll:0, legSwing:0, sitAmt:0, sleepAmt:0 };
+      var pose = { bodyY:0, bodyPitch:0, bodyRoll:0, headPitch:0, headRoll:0, legSwing:0, sitAmt:0, sleepAmt:0, eatAmt:0 };
 
       function animate(){
         requestAnimationFrame(animate);
@@ -1739,6 +1766,45 @@
           }
         }
 
+        /* --- walk to the gold bowl, then eat --- */
+        if(state === 'toBowl'){
+          var fdx = BOWL_SPOT.x - terry.position.x, fdz = BOWL_SPOT.z - terry.position.z;
+          var fdist = Math.hypot(fdx, fdz);
+          if(fdist < 0.13){
+            state = 'eat'; stateTime = 0; eatT = 0; eatStage = 0;
+            foodLevel = 1; kibble.visible = true;
+            document.querySelectorAll('.abtn').forEach(function(b){ b.classList.remove('on'); });
+            document.getElementById('btn-feed').classList.add('on');
+            say('いただきまーす！', 'テリーはごはんを食べている');
+          } else {
+            var fwant = Math.atan2(fdx, fdz);
+            terry.rotation.y = lerpAngle(terry.rotation.y, fwant, Math.min(1, dt*7));
+            var fsp = 1.05 * speedMul;
+            terry.position.x += Math.sin(terry.rotation.y) * fsp * dt;
+            terry.position.z += Math.cos(terry.rotation.y) * fsp * dt;
+            moving = 1; walkPhase += dt * 9 * speedMul;
+          }
+        }
+        if(state === 'eat'){
+          // keep facing the bowl while munching
+          var ewant = Math.atan2(bowl.position.x - terry.position.x, bowl.position.z - terry.position.z);
+          terry.rotation.y = lerpAngle(terry.rotation.y, ewant, Math.min(1, dt*6));
+          eatT += dt;
+          foodLevel = Math.max(0, 1 - eatT / EAT_DUR);
+          if(eatStage === 0 && eatT > 1.2){ eatStage = 1; say('もぐもぐ…おいしい！', 'テリーはごはんを食べている'); }
+          if(eatStage === 1 && eatT > EAT_DUR * 0.6){ eatStage = 2; say('もぐもぐ…金の皿、最高〜', 'テリーはごはんを食べている'); }
+          if(eatT >= EAT_DUR){
+            kibble.visible = false; foodLevel = 0;
+            setState('wander'); waitTime = 0.8;
+            say('ごちそうさま！おいしかった〜', 'テリーはごちそうさまで満足');
+          }
+        }
+        // the food pile shrinks as he eats
+        if(kibble.visible){
+          var fsc = Math.max(0.02, foodLevel);
+          kibble.scale.set(fsc, fsc, fsc);
+        }
+
         /* --- jump --- */
         var jumpY = 0;
         if(jumpT >= 0){
@@ -1752,11 +1818,13 @@
         var wantSleep = (state === 'sleep') ? 1 : 0;
         pose.sitAmt += (wantSit - pose.sitAmt) * Math.min(1, dt*6);
         pose.sleepAmt += (wantSleep - pose.sleepAmt) * Math.min(1, dt*4);
+        var wantEat = (state === 'eat') ? 1 : 0;
+        pose.eatAmt += (wantEat - pose.eatAmt) * Math.min(1, dt*5);
 
         var bob = moving ? Math.abs(Math.sin(walkPhase)) * 0.045 : Math.sin(t*1.8) * 0.012;
         // sit: body settles down with legs folded forward; sleep: Terry flops onto his side
         bodyG.position.y = bob + jumpY - pose.sitAmt*0.17 + pose.sleepAmt*0.34;
-        bodyG.rotation.x = pose.sitAmt * -0.12 + (moving ? Math.sin(walkPhase*2)*0.02 : 0);
+        bodyG.rotation.x = pose.sitAmt * -0.12 + (moving ? Math.sin(walkPhase*2)*0.02 : 0) + pose.eatAmt * 0.1;
         bodyG.rotation.z = pose.sleepAmt * 1.5;
         bodyG.scale.set(1, 1, 1);
         if(moving) bodyG.rotation.z += Math.sin(walkPhase) * 0.04;
@@ -1774,13 +1842,15 @@
         armR.rotation.x = -0.12 + Math.sin(t * waveSpeed * 0.5) * 0.05;
         if(state === 'dance'){ armL.rotation.z = -2.3 + Math.sin(t*7) * 0.2; armL.rotation.x = 0; }
         // tail wags (faster when petted or dancing)
-        var wagSpeed = (petT > 0 || state === 'dance') ? 10 : 2.6;
+        var wagSpeed = (petT > 0 || state === 'dance' || state === 'eat') ? 10 : 2.6;
         tailG.rotation.y = Math.sin(t * wagSpeed) * (petT > 0 ? 0.4 : 0.22);
         tailG.rotation.x = pose.sleepAmt * 0.5;
         // head: gentle looking-around when idle, happy tilt when petted
-        headG.rotation.y = moving ? 0 : Math.sin(t * 0.45) * 0.14;
+        headG.rotation.y = (moving ? 0 : Math.sin(t * 0.45) * 0.14) * (1 - pose.eatAmt);
         headG.rotation.z = (petT > 0 ? Math.sin(t * 9) * 0.05 : Math.sin(t * 0.9) * 0.02) + pose.sleepAmt * 0.4;
         headG.rotation.x = pose.sitAmt * 0.08 - pose.sleepAmt * 0.15;
+        // eating: head dips down into the bowl and bobs back up, munch by munch
+        headG.rotation.x += pose.eatAmt * (0.52 + Math.sin(t * 6.5) * 0.17);
         // blink (eyes stay shut while sleeping)
         blinkT -= dt;
         if(blinkT < -0.14) blinkT = 1.8 + Math.random() * 2.6;
