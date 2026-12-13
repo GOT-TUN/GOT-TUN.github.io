@@ -58,9 +58,12 @@
     border-radius:50%; width:44px; height:44px; padding:0; font-size:19px; line-height:1; cursor:pointer; opacity:.45; flex:none;}
   .force-btn.ready{opacity:1;}
   .force-btn.playing{border-color:var(--accent); color:var(--accent2);}
+  .log-toggle{margin-top:8px; align-self:flex-start; background:none; border:1px solid var(--line); color:var(--dim); border-radius:999px; padding:6px 12px; font-size:12px; cursor:pointer; flex:none;}
+  .log-toggle.on{color:var(--accent2); border-color:#1d5a80;}
 
   /* ── Transcript ──────────────────────── */
-  #log{width:100%; margin-top:18px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; flex:1; min-height:0; width:100%;}
+  #log{width:100%; margin-top:18px; display:none; flex-direction:column; gap:10px; overflow-y:auto; flex:1; min-height:0; width:100%;}
+  #log.show{display:flex;}
   .msg{max-width:88%; padding:10px 13px; border-radius:14px; font-size:14px; line-height:1.55; white-space:pre-wrap; word-break:break-word;}
   .msg.user{align-self:flex-end; background:#10344d; border:1px solid #1d5a80;}
   .msg.assistant{align-self:flex-start; background:var(--panel); border:1px solid var(--line);}
@@ -138,6 +141,7 @@
   <div id="substatus"></div>
   <div class="hint">会話中にもう一度タップすると終了します</div>
   <button class="force-btn" id="forceBtn" title="最後の返事を読み上げ" aria-label="最後の返事を読み上げ">🔊</button>
+  <button class="log-toggle" id="logToggle" type="button" aria-pressed="false">💬 テキスト表示</button>
 
   <div id="log"></div>
 
@@ -799,6 +803,22 @@ forceBtn.addEventListener('click', async () => {
   forceBtn.textContent = '🔊';
   if (!session && wasForce) setState('idle', 'タップして会話をはじめる', '');
 });
+
+/* ── Transcript visibility: text replies are hidden by default ── */
+const logToggle = document.getElementById('logToggle');
+const LOG_VISIBLE_KEY = 'hayato_log_visible';
+let logVisible = false;
+try { logVisible = localStorage.getItem(LOG_VISIBLE_KEY) === '1'; } catch (e) {}
+function setLogVisible(v) {
+  logVisible = v;
+  logEl.classList.toggle('show', v);
+  logToggle.textContent = v ? '💬 テキストを隠す' : '💬 テキスト表示';
+  logToggle.setAttribute('aria-pressed', String(v));
+  logToggle.classList.toggle('on', v);
+  try { localStorage.setItem(LOG_VISIBLE_KEY, v ? '1' : '0'); } catch (e) {}
+}
+logToggle.addEventListener('click', () => setLogVisible(!logVisible));
+setLogVisible(logVisible);
 
 /* ── Image attachment (vision) ──────────────────────── */
 let pendingImage = null;      // base64 JPEG, no data: prefix
