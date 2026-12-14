@@ -209,7 +209,9 @@ function setState(state, main, sub) {
   if (state === 'thinking') playAnim('think', true);
   else if (state === 'listening') playAnim('nod', true);
   else if (currentAnim === 'think' || currentAnim === 'nod') stopAnim();
-  if (state === 'speaking' && pendingIntent) { const p = pendingIntent; pendingIntent = null; playAnim(p, false); }
+  // speakingに入った瞬間はモーションを出さない。モーション中は口パッチが
+  // クリップの後ろに隠れて口が止まって見えるため、リアクションは喋り終わってから
+  // playPendingIntent() で再生する（喋っている間は口パクを動かし続けるため）。
   armIdleTimer();
 }
 
@@ -241,6 +243,15 @@ function stopAnim() {
   Object.values(animEls).forEach((el) => { el.classList.remove('on'); });
   currentAnim = null;
   hayatoImgEl.style.opacity = '';
+}
+/* 喋り終わってからリアクションモーションを再生する（喋っている間は口パク優先）。
+   再生が終わるまで待つので、呼び出し元は await すること。 */
+function playPendingIntent() {
+  if (!pendingIntent) return Promise.resolve();
+  const p = pendingIntent; pendingIntent = null;
+  if (!animEls[p]) return Promise.resolve();
+  playAnim(p, false);
+  return new Promise((r) => setTimeout(r, ANIM_DUR[p] || 1500));
 }
 function detectIntent(text) {
   if (!text) return null;
@@ -619,7 +630,7 @@ function playBlob(blob, attempt = 0) {
 const mouthPatchEl = document.getElementById('mouthPatch');
 let lipEnv = null;      // {data: Float32Array, win: seconds per sample}
 let lipAudio = null;    // element the envelope belongs to
-let lipOpen = false, lipOpenAt = 0, lipQuietAt = 0;
+let lipOpen = false, lipQuietAt = 0, lastVoiceAt = 0;
 
 async function decodeEnvelope(blob) {
   try {
@@ -655,16 +666,19 @@ function lipLevel() {
 }
 
 function lipFrame() {
-  const show = orb.classList.contains('speaking') && !currentAnim
-    && currentAudio && !currentAudio.paused && !currentAudio.ended;
+  // 喋っている間は口を常に動かす。音声のエンベロープが大きい時はそれに連動し、
+  // 語間のポーズやチャンク間の隙間でも短いリズムで開閉を続けて止めない。
+  // （モーション中は口パッチがクリップに隠れるため、喋っている間はモーションを出さない運用）
+  const speaking = orb.classList.contains('speaking');
   const now = performance.now();
-  if (show) {
-    if (lipLevel() > 0.11) { lipOpen = true; lipOpenAt = now; lipQuietAt = 0; }
-    else {
+  if (speaking) {
+    if (lipLevel() > 0.06) { lipOpen = true; lipQuietAt = 0; lastVoiceAt = now; }
+    else if (now - lastVoiceAt < 1200) {
+      // 直前まで声が出ていた＝喋り途中のポーズ：120ms開/80ms閉のリズムでパクパク続ける
       if (!lipQuietAt) lipQuietAt = now;
-      if (lipOpen && now - lipQuietAt > 70 && now - lipOpenAt > 80) lipOpen = false;
-    }
-  } else lipOpen = false;
+      lipOpen = ((now - lipQuietAt) % 200) < 120;
+    } else lipOpen = false;
+  } else { lipOpen = false; lipQuietAt = 0; }
   mouthPatchEl.style.opacity = lipOpen ? '1' : '0';
   requestAnimationFrame(lipFrame);
 }
@@ -740,6 +754,7 @@ async function runChat() {
   addMsg('assistant', reply);
   setState('speaking', '読み上げ中…', '');
   try { await speak(reply); } catch (e) { /* keep looping */ }
+  if (session) await playPendingIntent();
   busy = false;
   if (session) setTimeout(takeTurn, 450);
   else setState('idle', 'タップして会話をはじめる', '');
@@ -758,6 +773,7 @@ function startSession() {
 function endSession(message) {
   session = false;
   busy = false;
+  pendingIntent = null;
   playGen++;
   abortCtl?.abort();
   if (currentAudio) { try { currentAudio.pause(); } catch (e) {} currentAudio = null; }
@@ -799,6 +815,7 @@ forceBtn.addEventListener('click', async () => {
   abortCtl = new AbortController();
   setState('speaking', '読み上げ中…', '');
   try { await speak(lastReply, true); } catch (e) { /* aborted etc. */ }
+  if (forceSpeaking) await playPendingIntent();
   const wasForce = forceSpeaking;
   forceSpeaking = false;
   forceBtn.classList.remove('playing');
