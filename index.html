@@ -203,14 +203,14 @@
       <button type="button" id="toggleBreakBtn">消えるブロックにする</button>
     </div>
     <div class="btns">
-      <button type="button" id="throughBtn">貫通：OFF</button>
+      <button type="button" id="throughBtn">敵を貫通：OFF</button>
     </div>
     <div class="btns">
       <button type="button" id="lockBlockBtn">選択中のブロックを固定する</button>
       <button type="button" id="lockAllBlocks">すべて固定</button>
       <button type="button" id="unlockAllBlocks">すべての固定を解除</button>
     </div>
-    <p class="hint">ブロックをドラッグ：移動／右下の角：サイズ変更。固定中は水色の枠＋「🔒固定中」表示になり、移動・サイズ変更はできません（軌道の反射には効きます）。「敵」は見た目が丸でも、当たり判定は赤い破線の四角として跳ね返ります（本家と同じ仕様）。「消えるブロック」はオレンジ色で、設定した回数だけ当たると消滅して、それ以降の軌道はそこをすり抜けます（回数はブロックを選んでから変更できます）。</p>
+    <p class="hint">ブロックをドラッグ：移動／右下の角：サイズ変更。固定中は水色の枠＋「🔒固定中」表示になり、移動・サイズ変更はできません（軌道の反射には効きます）。「敵」は見た目が丸でも、当たり判定は赤い破線の四角として跳ね返ります（本家と同じ仕様）。「消えるブロック」はオレンジ色で、設定した回数だけ当たると消滅して、それ以降の軌道はそこをすり抜けます（回数はブロックを選んでから変更できます）。「敵を貫通」がONのときは敵だけすり抜け、ブロックには跳ね返ります（本家の貫通キャラと同じ）。ブロック自体の扱いは「ブロックの扱い」で変えられます。</p>
   </div>
 
   <div class="card">
@@ -244,6 +244,7 @@ var state = {
   trajLen: 5000,
   color: '#ffd83d',
   blockMode: 'reflect',
+  pierce: false, // 敵を貫通する（貫通キャラの再現）。ブロックには効かない
   field: { t: 0, b: 778, l: 50, r: 670 },
   fieldLocked: false,
   blocks: [],
@@ -263,7 +264,7 @@ function saveSettings() {
       blocks: state.blocks.map(function (b) { return { type: b.type, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H, locked: b.locked, breakHits: b.breakHits || null }; }),
       chara: { x: state.chara.x / W, y: state.chara.y / H, rad: state.chara.rad / W, opacity: state.chara.opacity, locked: state.chara.locked },
       angle: state.angle, refl: state.refl, trajLen: state.trajLen,
-      color: state.color, blockMode: state.blockMode
+      color: state.color, blockMode: state.blockMode, pierce: state.pierce
     };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
   } catch (e) {}
@@ -292,6 +293,8 @@ function loadSettings() {
     if (typeof d.trajLen === 'number') state.trajLen = d.trajLen;
     if (d.color) state.color = d.color;
     if (d.blockMode) state.blockMode = d.blockMode;
+    if (typeof d.pierce === 'boolean') state.pierce = d.pierce;
+    else state.pierce = (state.blockMode === 'through'); // 旧保存データ：貫通ONは敵もブロックも貫通だったので引き継ぐ
     $('reflRange').value = state.refl; $('reflVal').textContent = state.refl + '回';
     $('lenRange').value = state.trajLen; $('lenVal').textContent = state.trajLen;
     $('colorInput').value = state.color;
@@ -415,11 +418,13 @@ function wallHit(px, py, dx, dy) {
 function isGapStop(hx, hy, hb, broken) {
   // 敵・ブロック同士の隙間がボールの2/3以下で、その隙間の正面に当たったら「はまって終了」
   // 消滅済みのブロックは隙間の相手にしない
+  // 貫通中の敵もすり抜けるので隙間の相手にしない
   var limit = state.chara.rad * 4 / 3;
   for (var i = 0; i < state.blocks.length; i++) {
     var o = state.blocks[i];
     if (o === hb) continue;
     if (broken && broken.has(o)) continue;
+    if (state.pierce && o.type === 'enemy') continue;
     var yOverlap = Math.min(hb.y + hb.h, o.y + o.h) - Math.max(hb.y, o.y);
     if (yOverlap > 0) {
       var gx, g0, g1;
@@ -452,9 +457,12 @@ function computeTrajectory() {
   var broken = new Set();   // 消滅したブロック
   while (remaining > 0 && guard++ < 200) {
     var best = wallHit(px, py, dx, dy);
-    for (var i = 0; state.blockMode !== 'through' && i < state.blocks.length; i++) {
+    for (var i = 0; i < state.blocks.length; i++) {
       var b = state.blocks[i];
       if (broken.has(b)) continue; // 消滅済みのブロックはすり抜ける
+      // 貫通は敵だけに効く（本家と同じくブロックには跳ね返る）。
+      // ブロックの貫通は「ブロックの扱い」の through で別に制御する
+      if (b.type === 'enemy' ? state.pierce : state.blockMode === 'through') continue;
       var hit = null, R = state.chara.rad * 2 / 3;
       // ボールの2/3サイズで判定を広げる：2/3より狭い隙間は通れない
       if (b.type === 'circle') hit = rayCircle(px, py, dx, dy, b.x + b.w / 2, b.y + b.h / 2, b.w / 2 + R);
@@ -881,8 +889,8 @@ function syncBlockButtons() {
 }
 function syncThroughBtn() {
   var tb = $('throughBtn');
-  var on = state.blockMode === 'through';
-  tb.textContent = on ? '貫通：ON' : '貫通：OFF';
+  var on = state.pierce;
+  tb.textContent = on ? '敵を貫通：ON' : '敵を貫通：OFF';
   tb.classList.toggle('lock-on', on);
 }
 
@@ -921,10 +929,9 @@ $('lenRange').addEventListener('input', function () {
   draw();
 });
 $('colorInput').addEventListener('input', function () { state.color = this.value; draw(); });
-$('blockMode').addEventListener('change', function () { state.blockMode = this.value; syncThroughBtn(); draw(); });
+$('blockMode').addEventListener('change', function () { state.blockMode = this.value; draw(); });
 $('throughBtn').addEventListener('click', function () {
-  state.blockMode = state.blockMode === 'through' ? 'reflect' : 'through';
-  $('blockMode').value = state.blockMode;
+  state.pierce = !state.pierce;
   syncThroughBtn(); draw();
 });
 
