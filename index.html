@@ -189,9 +189,18 @@
     <div class="btns">
       <button type="button" id="addRect">四角ブロック追加</button>
       <button type="button" id="addCircle">丸ブロック追加</button>
+      <button type="button" id="addBreakBlock">消えるブロック追加</button>
       <button type="button" id="addEnemy">敵を追加</button>
       <button type="button" id="dupBlock">複製</button>
       <button type="button" id="delBlock">削除</button>
+    </div>
+    <div class="row">
+      <label for="breakHits">消えるまでの回数</label>
+      <input type="range" id="breakHits" min="1" max="5" step="1" value="2">
+      <output id="breakHitsVal">2回</output>
+    </div>
+    <div class="btns">
+      <button type="button" id="toggleBreakBtn">消えるブロックにする</button>
     </div>
     <div class="btns">
       <button type="button" id="throughBtn">貫通：OFF</button>
@@ -201,7 +210,7 @@
       <button type="button" id="lockAllBlocks">すべて固定</button>
       <button type="button" id="unlockAllBlocks">すべての固定を解除</button>
     </div>
-    <p class="hint">ブロックをドラッグ：移動／右下の角：サイズ変更。固定中は水色の枠＋「🔒固定中」表示になり、移動・サイズ変更はできません（軌道の反射には効きます）。「敵」は見た目が丸でも、当たり判定は赤い破線の四角として跳ね返ります（本家と同じ仕様）。</p>
+    <p class="hint">ブロックをドラッグ：移動／右下の角：サイズ変更。固定中は水色の枠＋「🔒固定中」表示になり、移動・サイズ変更はできません（軌道の反射には効きます）。「敵」は見た目が丸でも、当たり判定は赤い破線の四角として跳ね返ります（本家と同じ仕様）。「消えるブロック」はオレンジ色で、設定した回数だけ当たると消滅して、それ以降の軌道はそこをすり抜けます（回数はブロックを選んでから変更できます）。</p>
   </div>
 
   <div class="card">
@@ -251,7 +260,7 @@ function saveSettings() {
     var data = {
       field: { t: state.field.t / H, b: state.field.b / H, l: state.field.l / W, r: state.field.r / W },
       fieldLocked: state.fieldLocked,
-      blocks: state.blocks.map(function (b) { return { type: b.type, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H, locked: b.locked }; }),
+      blocks: state.blocks.map(function (b) { return { type: b.type, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H, locked: b.locked, breakHits: b.breakHits || null }; }),
       chara: { x: state.chara.x / W, y: state.chara.y / H, rad: state.chara.rad / W, opacity: state.chara.opacity, locked: state.chara.locked },
       angle: state.angle, refl: state.refl, trajLen: state.trajLen,
       color: state.color, blockMode: state.blockMode
@@ -271,7 +280,7 @@ function loadSettings() {
     };
     state.fieldLocked = !!d.fieldLocked;
     state.blocks = (d.blocks || []).map(function (b) {
-      return { type: b.type, x: b.x * W, y: b.y * H, w: Math.max(30, b.w * W), h: Math.max(30, b.h * H), locked: !!b.locked };
+      return { type: b.type, x: b.x * W, y: b.y * H, w: Math.max(30, b.w * W), h: Math.max(30, b.h * H), locked: !!b.locked, breakHits: (typeof b.breakHits === 'number' && b.breakHits >= 1 && b.breakHits <= 5) ? b.breakHits : null };
     });
     if (d.chara) {
       state.chara.x = d.chara.x * W; state.chara.y = d.chara.y * H;
@@ -403,12 +412,14 @@ function wallHit(px, py, dx, dy) {
   if (dy > 1e-9) { var s4 = (f.b - py) / dy, x4 = px + dx * s4; consider(s4, 0, -1, x4 >= f.l - 0.01 && x4 <= f.r + 0.01); }
   return best;
 }
-function isGapStop(hx, hy, hb) {
+function isGapStop(hx, hy, hb, broken) {
   // 敵・ブロック同士の隙間がボールの2/3以下で、その隙間の正面に当たったら「はまって終了」
+  // 消滅済みのブロックは隙間の相手にしない
   var limit = state.chara.rad * 4 / 3;
   for (var i = 0; i < state.blocks.length; i++) {
     var o = state.blocks[i];
     if (o === hb) continue;
+    if (broken && broken.has(o)) continue;
     var yOverlap = Math.min(hb.y + hb.h, o.y + o.h) - Math.max(hb.y, o.y);
     if (yOverlap > 0) {
       var gx, g0, g1;
@@ -437,10 +448,14 @@ function computeTrajectory() {
   var remaining = state.trajLen;
   var refl = 0;
   var guard = 0;
+  var hitCount = new Map(); // ブロック -> 当たった回数（この軌道内）
+  var broken = new Set();   // 消滅したブロック
   while (remaining > 0 && guard++ < 200) {
     var best = wallHit(px, py, dx, dy);
     for (var i = 0; state.blockMode !== 'through' && i < state.blocks.length; i++) {
-      var b = state.blocks[i], hit = null, R = state.chara.rad * 2 / 3;
+      var b = state.blocks[i];
+      if (broken.has(b)) continue; // 消滅済みのブロックはすり抜ける
+      var hit = null, R = state.chara.rad * 2 / 3;
       // ボールの2/3サイズで判定を広げる：2/3より狭い隙間は通れない
       if (b.type === 'circle') hit = rayCircle(px, py, dx, dy, b.x + b.w / 2, b.y + b.h / 2, b.w / 2 + R);
       else hit = rayRect(px, py, dx, dy, { x: b.x - R, y: b.y - R, w: b.w + 2 * R, h: b.h + 2 * R });
@@ -453,8 +468,17 @@ function computeTrajectory() {
     var hx = px + dx * best.s, hy = py + dy * best.s;
     pts.push({ x: hx, y: hy });
     remaining -= best.s;
+    if (best.block) {
+      // 消えるブロックのヒット回数を数える：規定回数に達したらこのヒットで反射して消滅
+      var hb = best.block;
+      if (hb.breakHits) {
+        var n = (hitCount.get(hb) || 0) + 1;
+        hitCount.set(hb, n);
+        if (n >= hb.breakHits) broken.add(hb);
+      }
+    }
     if (best.block && state.blockMode === 'stop') break;
-    if (best.block && isGapStop(hx, hy, best.block)) break; // 通れない隙間にはまって終了
+    if (best.block && isGapStop(hx, hy, best.block, broken)) break; // 通れない隙間にはまって終了
     if (refl >= state.refl) break;
     refl++;
     markers.push({ x: hx, y: hy, n: refl });
@@ -462,7 +486,7 @@ function computeTrajectory() {
     dx -= 2 * dot * best.nx; dy -= 2 * dot * best.ny;
     px = hx; py = hy;
   }
-  return { pts: pts, markers: markers };
+  return { pts: pts, markers: markers, broken: broken };
 }
 
 /* ===== 描画 ===== */
@@ -533,19 +557,44 @@ function drawFieldOverlay() {
     }
   });
 }
-function drawBlocks() {
+function drawBlocks(broken) {
   state.blocks.forEach(function (b, i) {
     ctx.save();
+    var isBroken = broken && broken.has(b);
+    var isBreakable = !!(b.breakHits && b.type !== 'enemy');
+    if (isBroken) {
+      // この軌道で消滅したブロック：薄く残して「消滅」と表示
+      ctx.globalAlpha = 0.13;
+      if (b.type === 'circle' || b.type === 'enemy') {
+        ctx.fillStyle = '#8a5a1a';
+        ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = '#8a5a1a';
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(255,170,40,0.85)'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      if (b.type === 'circle' || b.type === 'enemy') { ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, 0, Math.PI * 2); ctx.stroke(); }
+      else ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.setLineDash([]);
+      ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,200,100,0.95)';
+      ctx.fillText('💥消滅', b.x + b.w / 2, b.y + b.h / 2 + 6);
+      ctx.restore();
+      return;
+    }
     ctx.globalAlpha = 0.35;
     if (b.type === 'circle' || b.type === 'enemy') {
       var g = ctx.createRadialGradient(b.x + b.w * 0.35, b.y + b.h * 0.35, 6, b.x + b.w / 2, b.y + b.h / 2, b.w / 2);
       if (b.type === 'enemy') { g.addColorStop(0, '#c77dff'); g.addColorStop(1, '#7b2cbf'); }
+      else if (isBreakable) { g.addColorStop(0, '#e8a33d'); g.addColorStop(1, '#8a5a1a'); }
       else { g.addColorStop(0, '#5a6a86'); g.addColorStop(1, '#2c3648'); }
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, 0, Math.PI * 2); ctx.fill();
     } else {
       var g2 = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
-      g2.addColorStop(0, '#4c5a72'); g2.addColorStop(1, '#28324a');
+      if (isBreakable) { g2.addColorStop(0, '#c98a2e'); g2.addColorStop(1, '#7a4d12'); }
+      else { g2.addColorStop(0, '#4c5a72'); g2.addColorStop(1, '#28324a'); }
       ctx.fillStyle = g2;
       ctx.fillRect(b.x, b.y, b.w, b.h);
     }
@@ -566,12 +615,22 @@ function drawBlocks() {
       ctx.fillStyle = '#bfe9ff';
       ctx.fillText('🔒固定中', b.x + b.w / 2, b.y + b.h / 2 + 6);
     } else {
-      ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 2;
+      ctx.strokeStyle = isBreakable ? 'rgba(255,200,100,0.9)' : 'rgba(255,255,255,0.65)'; ctx.lineWidth = 2;
       if (b.type === 'circle' || b.type === 'enemy') { ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, 0, Math.PI * 2); ctx.stroke(); }
       else ctx.strokeRect(b.x, b.y, b.w, b.h);
       ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.fillText(b.type === 'enemy' ? '敵' : 'ブロック', b.x + b.w / 2, b.y + b.h / 2 + 6);
+      ctx.fillText(b.type === 'enemy' ? '敵' : (isBreakable ? '💥ブロック' : 'ブロック'), b.x + b.w / 2, b.y + b.h / 2 + 6);
+    }
+    // 消えるブロックの回数バッジ（右上）
+    if (isBreakable) {
+      var bx = b.x + b.w - 4, by = b.y + 4;
+      ctx.fillStyle = '#ff8c00';
+      ctx.beginPath(); ctx.arc(bx, by, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(String(b.breakHits), bx, by + 6);
     }
     if (i === state.sel) {
       ctx.strokeStyle = '#ffd83d'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]);
@@ -587,8 +646,7 @@ function drawBlocks() {
     ctx.restore();
   });
 }
-function drawTrajectory() {
-  var res = computeTrajectory();
+function drawTrajectory(res) {
   var pts = res.pts;
   if (pts.length < 2) return;
   ctx.save();
@@ -658,8 +716,9 @@ function draw() {
   if (state.img) ctx.drawImage(state.img, 0, 0, W, H);
   else drawSampleStage();
   drawFieldOverlay();
-  drawBlocks();
-  drawTrajectory();
+  var traj = computeTrajectory();
+  drawBlocks(traj.broken);
+  drawTrajectory(traj);
   if (aiming && aimPt && drag && drag.ax !== undefined) {
     ctx.save();
     ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
@@ -806,6 +865,18 @@ function syncBlockButtons() {
   lb.disabled = !b;
   lb.textContent = b && b.locked ? '選択中のブロックの固定を解除する' : '選択中のブロックを固定する';
   lb.classList.toggle('lock-on', !!(b && b.locked));
+  // 消えるブロックの切替と回数スライダー
+  var tb = $('toggleBreakBtn');
+  var canBreak = !!(b && b.type !== 'enemy');
+  tb.disabled = !canBreak;
+  tb.textContent = b && b.breakHits ? '通常ブロックに戻す' : '消えるブロックにする';
+  tb.classList.toggle('lock-on', !!(b && b.breakHits));
+  var bh = $('breakHits');
+  bh.disabled = !(b && b.breakHits);
+  if (b && b.breakHits) {
+    bh.value = b.breakHits;
+    $('breakHitsVal').textContent = b.breakHits + '回';
+  }
   syncThroughBtn();
 }
 function syncThroughBtn() {
@@ -867,22 +938,35 @@ $('lockField').addEventListener('click', function () {
 $('presetStd').addEventListener('click', function () { applyFieldPreset('std'); });
 $('presetFull').addEventListener('click', function () { applyFieldPreset('full'); });
 
-function addBlock(type) {
+function addBlock(type, breakHits) {
   var f = state.field;
   var cx = (f.l + f.r) / 2, cy = (f.t + f.b) / 2;
   var b = (type === 'circle' || type === 'enemy')
-    ? { type: type, x: cx - 55, y: cy - 55, w: 110, h: 110, locked: false }
-    : { type: 'rect', x: cx - 55, y: cy - 75, w: 110, h: 150, locked: false };
+    ? { type: type, x: cx - 55, y: cy - 55, w: 110, h: 110, locked: false, breakHits: null }
+    : { type: 'rect', x: cx - 55, y: cy - 75, w: 110, h: 150, locked: false, breakHits: null };
+  if (breakHits && type !== 'enemy') b.breakHits = breakHits;
   state.blocks.push(b);
   state.sel = state.blocks.length - 1;
   syncBlockButtons(); draw();
 }
 $('addRect').addEventListener('click', function () { addBlock('rect'); });
 $('addCircle').addEventListener('click', function () { addBlock('circle'); });
+$('addBreakBlock').addEventListener('click', function () { addBlock('rect', 2); });
 $('addEnemy').addEventListener('click', function () { addBlock('enemy'); });
+$('toggleBreakBtn').addEventListener('click', function () {
+  var b = state.blocks[state.sel]; if (!b || b.type === 'enemy') return;
+  b.breakHits = b.breakHits ? null : 2;
+  syncBlockButtons(); draw();
+});
+$('breakHits').addEventListener('input', function () {
+  var b = state.blocks[state.sel]; if (!b || !b.breakHits) return;
+  b.breakHits = Number(this.value);
+  $('breakHitsVal').textContent = b.breakHits + '回';
+  draw();
+});
 $('dupBlock').addEventListener('click', function () {
   var b = state.blocks[state.sel]; if (!b) return;
-  var nb = { type: b.type, x: Math.min(b.x + 26, W - b.w), y: Math.min(b.y + 26, H - b.h), w: b.w, h: b.h, locked: false };
+  var nb = { type: b.type, x: Math.min(b.x + 26, W - b.w), y: Math.min(b.y + 26, H - b.h), w: b.w, h: b.h, locked: false, breakHits: b.breakHits || null };
   state.blocks.push(nb);
   state.sel = state.blocks.length - 1;
   syncBlockButtons(); draw();
