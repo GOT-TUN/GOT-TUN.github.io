@@ -657,7 +657,11 @@ async function decodeEnvelope(blob) {
       for (let j = 0; j < len; j++) { const v = ch[off + j]; sum += v * v; }
       data[i] = Math.sqrt(sum / len);
     }
-    return { data, win: 0.05 };
+    // チャンクごとのピーク（95パーセンタイル）も返す。声の大きさは
+    // チャンクで変わるため、固定閾値だと静かな声で口が開かなくなる。
+    const sorted = Array.from(data).sort((a, b) => a - b);
+    const peak = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
+    return { data, win: 0.05, peak };
   } catch (e) { return null; }
 }
 
@@ -680,7 +684,18 @@ function lipFrame() {
   const speaking = orb.classList.contains('speaking');
   const now = performance.now();
   if (speaking) {
-    if (lipLevel() > 0.06) { lipOpen = true; lipQuietAt = 0; lastVoiceAt = now; }
+    const lvl = lipLevel();
+    // 閾値はチャンクのピークに連動させる（固定 0.06 だと静かな声で
+    // ほとんど開かなかったのが今回の主因）。下限 0.015 で無音には反応しない。
+    const th = (lipEnv && lipAudio === currentAudio && lipEnv.peak)
+      ? Math.max(0.015, lipEnv.peak * 0.15) : 0.06;
+    if (lvl > th) { lipOpen = true; lipQuietAt = 0; lastVoiceAt = now; }
+    else if (!currentAudio) {
+      // チャンク間の合成待ち：次の音声が来るまでパクパクを止めない。
+      if (!lipQuietAt) lipQuietAt = now;
+      lipOpen = ((now - lipQuietAt) % 200) < 120;
+      lastVoiceAt = now;
+    }
     else if (now - lastVoiceAt < 1200) {
       // 直前まで声が出ていた＝喋り途中のポーズ：120ms開/80ms閉のリズムでパクパク続ける
       if (!lipQuietAt) lipQuietAt = now;
